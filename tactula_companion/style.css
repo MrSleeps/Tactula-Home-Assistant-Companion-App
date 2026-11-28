@@ -1,0 +1,37 @@
+*{box-sizing:border-box}body{margin:0;background:#101722;color:#e7effb;font:16px system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:clamp(16px,4vw,40px)}header{display:flex;align-items:center;gap:14px;margin-bottom:30px}.mark{display:grid;place-items:center;background:#2465a6;border-radius:12px;width:48px;height:48px;font-size:28px;font-weight:700}h1{font-size:clamp(20px,4vw,28px);margin:0}h2{font-size:20px;margin:12px 0}p{color:#aebed1;line-height:1.6;margin:4px 0 12px}.version{margin-left:auto;color:#aebed1;font-size:13px}section{background:#1b2636;border:1px solid #30425a;border-radius:14px;padding:24px;margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}a{color:#94c8ff}footer{color:#aebed1;font-size:13px;margin-top:24px}.layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:24px}nav a{display:block;padding:12px;text-decoration:none;border-radius:8px}nav a:hover{background:#223954}button{background:#2465a6;color:white;border:0;padding:10px 14px;border-radius:8px;cursor:pointer}table{border-collapse:collapse;width:100%;margin-top:16px;font-size:14px}td,th{text-align:left;padding:12px;border-bottom:1px solid #30425a}.scroll{overflow:auto}@media(max-width:650px){.layout{grid-template-columns:1fr}nav{display:flex;flex-wrap:wrap}}
+dialog{background:#1b2636;color:#e7effb;border:1px solid #30425a;border-radius:14px;padding:24px;width:min(520px,90vw)}dialog::backdrop{background:#0009}textarea{width:100%;background:#101722;color:#e7effb;border:1px solid #30425a;border-radius:8px;padding:12px;resize:none;font:15px monospace;overflow-wrap:anywhere}.actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Shared device actions and responsive discovery rows. */
+.device-list{list-style:none;padding:0;margin:18px 0;display:grid;gap:10px}
+.device-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0;padding:14px 16px;background:#162130;border:1px solid #30425a;border-radius:10px}
+.device-info{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere}
+.device-name{font-size:16px;font-weight:600;color:#e7effb}
+.device-meta{font-size:13px;color:#aebed1}
+.device-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;flex:0 0 auto;max-width:60%}
+.device-actions form{margin:0}
+button{font:inherit;font-size:14px;min-height:38px;transition:background .15s ease}
+.device-actions button{white-space:nowrap}
+.primary-action{min-width:78px;background:#2465a6}
+.secondary-action{background:#263548;color:#dbe7f6;border:1px solid #40536c}
+.danger-action{background:#62313a;color:#ffe2e6;border:1px solid #93515b}
+button:not(:disabled):hover{filter:brightness(1.15)}
+button:focus-visible{outline:2px solid #94c8ff;outline-offset:3px}
+button:disabled{opacity:.55;cursor:default}
+[hidden]{display:none!important}
+#discovery,#devices{container-type:inline-size}
+@container (max-width:560px){.device-row{align-items:stretch;flex-direction:column;gap:12px}.device-actions{max-width:none;justify-content:flex-start}.device-actions button{white-space:normal}}
+@media(max-width:650px){section{padding:16px}.device-row{padding:12px}.device-actions{max-width:none}}
+
+/* Assisted pairing: centred, prominent verification, theme-consistent. */
+#assisted-dialog{width:min(540px,calc(100vw - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:32px;text-align:center;box-shadow:0 24px 80px #0008}
+#assisted-dialog::backdrop{background:#080e18bb}
+#assisted-dialog h2{font-size:clamp(21px,4vw,27px);margin:10px 0 6px}
+.pair-eyebrow{color:#94c8ff;font-size:11px;letter-spacing:.12em;font-weight:700}
+.pair-device{font-weight:600;color:#e7effb;margin-bottom:20px}
+#assisted-code-panel{background:#101a29;border:1px solid #40536c;border-radius:12px;padding:18px 10px;margin:20px 0}
+.code-label{font-size:13px;margin:0 0 8px;color:#aebed1}
+.verification-code{color:#f4f8ff;font-size:clamp(23px,6vw,38px);font-family:ui-monospace,monospace;font-weight:700;letter-spacing:.02em;white-space:nowrap;font-variant-numeric:tabular-nums;margin:8px 0 12px}
+#assisted-code-panel p:last-child{font-size:14px;margin:0}
+.pair-actions{justify-content:center;margin-top:24px;gap:12px}
+.pair-actions button{min-width:130px;min-height:44px}
+@media(max-width:440px){#assisted-dialog{padding:20px 14px}.pair-actions button{flex:1 1 125px}}
