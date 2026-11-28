@@ -1,3 +1,3 @@
 # Tactula Companion
 
-Optional local companion for Tactula v2. This initial development version provides an ingress-only dashboard and service diagnostics. No firmware changes required.
+Local touchscreen companion for Tactula v2. Development preview: Home Assistant assisted device discovery.

@@ -1,0 +1,28 @@
+cat > .gitignore <<'EOF'
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local storage
+/data/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+
+# Secrets and certificates
+.env
+.env.*
+*.pem
+*.key
+*.crt
+secrets.yaml
+
+# Development files
+.vscode/
+.idea/
+*.log
+EOF
