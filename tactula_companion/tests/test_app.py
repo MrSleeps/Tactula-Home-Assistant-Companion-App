@@ -1,7 +1,7 @@
 import re
 import tempfile
 from aiohttp.test_utils import AioHTTPTestCase
-from app import create_app
+from app import create_app, VERSION
 
 class Tests(AioHTTPTestCase):
     async def get_application(self):
@@ -36,7 +36,7 @@ class Tests(AioHTTPTestCase):
         self.assertEqual((await self.client.post('/api/v1/devices/test/heartbeat',headers=auth)).status,401)
 
     async def test_health(self):
-        self.assertEqual((await (await self.client.get('/api/v1/health')).json())['version'],'0.8.5')
+        self.assertEqual((await (await self.client.get('/api/v1/health')).json())['version'],VERSION)
 
 class IngressTests(AioHTTPTestCase):
     async def get_application(self):

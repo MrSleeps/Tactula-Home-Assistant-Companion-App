@@ -19,12 +19,12 @@ panel_title: Tactula Companion
 panel_admin: true
 map:
   - ssl:ro
-  - media:ro
+  - media:rw
 ports:
   9274/tcp: 9274
   9275/tcp: null
 ports_description:
-  9274/tcp: Authenticated local wallpaper API
+  9274/tcp: Authenticated local wallpaper and sound catalogue API
   9275/tcp: Optional TLS legacy device API
 options:
   wallpaper_delivery: true
