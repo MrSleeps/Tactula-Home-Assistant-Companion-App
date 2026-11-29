@@ -1,0 +1,48 @@
+name: Tactula Companion
+version: "0.8.5"
+slug: tactula_companion
+description: Local companion service for Tactula touchscreen dashboards
+url: https://github.com/MrSleeps/Tactula-Home-Assistant-Companion-App
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: false
+ingress: true
+homeassistant_api: true
+hassio_api: true
+hassio_role: default
+ingress_port: 8099
+panel_icon: mdi:tablet-dashboard
+panel_title: Tactula Companion
+panel_admin: true
+map:
+  - ssl:ro
+  - media:ro
+ports:
+  9274/tcp: 9274
+  9275/tcp: null
+ports_description:
+  9274/tcp: Authenticated local wallpaper API
+  9275/tcp: Optional TLS legacy device API
+options:
+  wallpaper_delivery: true
+  wallpaper_storage_mib: 0
+  remote_cache_mib: 1024
+  log_level: info
+  device_tls: false
+  certfile: fullchain.pem
+  keyfile: privkey.pem
+  smithsonian_api_key: ""
+  github_token: ""
+schema:
+  wallpaper_delivery: bool
+  wallpaper_storage_mib: int(0,1048576)
+  remote_cache_mib: int(64,1048576)
+  log_level: list(debug|info|warning|error)
+  device_tls: bool
+  certfile: str
+  keyfile: str
+  smithsonian_api_key: password
+  github_token: password

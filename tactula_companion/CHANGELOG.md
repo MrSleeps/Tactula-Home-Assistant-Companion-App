@@ -1,0 +1,162 @@
+## 0.8.5
+
+- Editable Companion device display names without changing pairing IDs.
+- Authenticated live firmware and IPv4 reporting with updated firmware.
+
+## 0.8.4
+- Independent dashboard and photo frame gallery assignments, with shared JPEG cache and signed usage flags. Existing galleries default to both. Requires matching firmware and microSD for separate usage. Based on 0.8.3; no server-side dimming or blur.
+
+## 0.8.3
+- Accept JPEG originals up to 200 megapixels with reduced-resolution decoding for imports, previews, crops and delivery. Preserve original bytes and oriented dimensions. PNG/WebP retain the 40 MP limit.
+
+## 0.8.2
+- Report skipped media filenames and import errors; align subscription actions.
+
+## 0.8.1
+- Read-only Home Assistant `/media` mount, Media browser and folder subscriptions with optional recursive scanning.
+- Gallery subscriptions include indexed media images and deduplicate identical originals across folders and the existing library.
+- Scan every minute and on demand; additions, edits and removals use the existing signed gallery generation protocol. Unavailable folders retain previous membership.
+- Bound file reads, reject symlinks and traversal, enforce existing upload/pixel limits and wallpaper storage quota. Unreferenced media-generated cache entries are removed unless manually uploaded, explicitly selected, used by a remote source, or cropped.
+- No firmware protocol changes. Full Home Assistant mount and hardware testing remain outstanding.
+
+## 0.8.0
+- Signed gallery generation notifications and per-image crop revisions for automatic SD synchronisation (requires matching firmware).
+- Remote cache evicts oldest eligible imports when needed; explicit selections, personal uploads and customised crops are protected.
+- Existing flash cache limits retained.
+
+## 0.7.21
+
+- Browse cached images by source, with thumbnails and credits.
+- Respect upstream Retry-After and stop batches on rate limiting; retain Chicago refusal cooldown.
+- Pace Wikimedia metadata requests.
+
+## 0.7.20
+- Allow NASA original image downloads up to 32 MiB, leaving other upstream and metadata limits unchanged. Keep the 40 megapixel decode limit and device JPEG cap. Include the applicable size limit in errors.
+
+## 0.7.19
+- Add nine additional source adapters based on the website importers, disabled by default. Commons imports public-domain and CC0 material only.
+- Share navigation and header across pages; add HTML diagnostics and a Devices navigation route.
+- Poll source status without replacing unsaved form settings; improve spacing and UTC date formatting.
+- Live provider verification and advanced catalogue rotation/caching remain outstanding.
+
+## 0.7.18
+- Gallery summaries show unique delivered images, uploaded and remote counts, subscriptions and device assignments.
+- Preview saved remote subscriptions with lazy-loaded thumbnails and source labels.
+
+## 0.7.17
+- Keep rate-limited refreshes on Sources and display remaining cooldown.
+- Disable refresh buttons while a provider is cooling down or busy.
+
+## 0.7.16
+
+- Signed, paginated device gallery manifests (64 images per page), supporting full SD-backed galleries without a single large manifest. Legacy endpoint remains available.
+
+## 0.7.15
+- Add Sources page, first ten remote providers, automatic refresh and dynamic gallery subscriptions.
+- Native optional Smithsonian API key and GitHub token. Remote import quota enforced before new imports.
+- Remaining museum and RSS sources, automatic cache eviction and live upstream verification are pending.
+
+## 0.7.14
+- Native Home Assistant service configuration, translated options, read-only storage usage, legacy quota preservation and optional local wallpaper delivery. Remote cache limit reserved for future providers.
+
+## 0.7.12
+- Consistent dark form controls, accessible focus styling and responsive gallery name fields and device selection rows.
+
+## 0.7.10
+- Add paired-device TLS gallery manifest and JPEG delivery API with signed requests, replay protection and device assignment checks. Firmware client pending.
+
+## 0.7.9
+- Gallery membership, shared or selected-device assignments, and ingress-only provider manifest preview.
+- Originals and crop settings are not duplicated or modified.
+
+## 0.7.8
+- Verify authenticated display geometry from firmware heartbeats and automatically select the active crop orientation. Older firmware retains manual orientation choices.
+
+## 0.7.7
+- Shared landscape and portrait crops generate both display sizes; device overrides and legacy crop metadata retained.
+- Shared orientation is the default in the crop editor.
+
+## 0.7.6
+- Four independent crop formats and registered-device crop overrides. Orientation is manually selected until firmware telemetry is available.
+- Improved crop dialog controls and sizing.
+
+## 0.7.5
+
+- SHA-256 duplicate detection, including existing originals on first upload after upgrade.
+- Duplicate uploads preserve crops, bypass storage quota and show a separate skipped count.
+- Keep upload results visible until manually refreshing the library.
+
+## 0.7.4
+
+- Persistent configurable wallpaper quota in the web UI, with usage and free disk space.
+- Account for replacement crop sizes without double counting.
+
+## 0.7.3
+
+- Fix duplicate upload controls and explicitly bind the submit button.
+- Allow local blob image previews in the image-only CSP directive.
+
+## 0.7.2
+- Compact scrollable upload queue with local thumbnails, file sizes, per-file status and overall progress.
+- Retry only failed uploads.
+
+## 0.7.1
+- Drag-and-drop wallpaper uploads and independent P4/S3 visual crops.
+
+# 0.7.0
+
+- Ingress-only wallpaper library with multiple uploads, persistent originals, thumbnails and P4 JPEG previews/downloads.
+- Bounded image processing and 512 MiB storage limit. No device delivery yet.
+
+# 0.6.4
+
+- Show assisted pairing in a prominent modal with a large verification code and explicit confirmation controls.
+
+# 0.6.3
+
+- Verify MQTT subscription readiness before sending secure pairing or heartbeat requests.
+- Regression test for delayed broker subscription.
+
+# 0.6.2
+
+- Resume existing secure pairing requests instead of returning 429.
+- Allow cancellation before credential commit, with clearer pending status.
+- Accept JSON-object MQTT event payloads as well as JSON strings.
+
+# 0.6.1
+
+- Align discovery device actions in responsive rows; distinguish primary, secondary and destructive actions.
+- Add versioned frontend asset URLs. No pairing protocol changes.
+
+# 0.6.0
+
+- Code-verified P-256 MQTT pairing, persistent credentials and signed liveness checks.
+- Companion-side revocation and pending-pair recovery.
+- Browser and touchscreen confirmation required.
+- Adds cryptography dependency.
+
+# 0.5.0
+
+- Home Assistant MQTT touchscreen confirmation test and correlated decision status. No device access is granted.
+
+# 0.3.0
+
+- Discover existing Tactula MQTT devices through the Supervisor-provided Home Assistant API.
+- Automatic dashboard refresh and manual pairing dialog.
+- Optional TLS listener for manual pairing experiments, disabled by default.
+- MQTT-assisted pairing requires future firmware and app changes.
+
+# 0.4.0 development
+
+- Add targeted MQTT pairing request probes via Home Assistant Core.
+- Validate target against the HA device registry; reject wildcard identifiers.
+- Requests are non-retained and contain no credentials. Existing firmware does not respond.
+- Fix unpair action CSRF source when manual pairing is disabled.
+
+## 0.7.11
+- Dedicated signed HTTP wallpaper delivery on port 9274, no TLS required.
+- Signed MQTT endpoint announcements and response digests; JPEG delivery limited to 200 KiB.
+
+## 0.7.13
+- Request default-role Supervisor API access for automatic LAN endpoint discovery.
+- Log network discovery and MQTT announcement failures instead of silently ignoring them.

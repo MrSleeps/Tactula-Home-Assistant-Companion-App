@@ -1,0 +1,28 @@
+configuration:
+  wallpaper_delivery:
+    name: Wallpaper delivery
+    description: Allow paired Tactula devices to download assigned wallpapers on the local network. Pairing and device status remain available when disabled.
+  wallpaper_storage_mib:
+    name: Wallpaper storage limit (MiB)
+    description: Includes original uploads, thumbnails and crops. Set 0 to retain your previous web UI limit, or use 2048 MiB on a new installation. Lower limits never delete images.
+  remote_cache_mib:
+    name: Remote image cache limit (MiB)
+    description: Maximum storage for imported remote images (also counts towards the overall wallpaper limit).
+  log_level:
+    name: Log level
+    description: Application logging verbosity. Info is recommended for normal use.
+  device_tls:
+    name: Legacy device TLS
+    description: Optional HTTPS listener for legacy manual pairing. Not needed for MQTT pairing or local wallpaper delivery.
+  certfile:
+    name: Certificate filename
+    description: Certificate in the Home Assistant SSL directory, only required for legacy device TLS.
+  keyfile:
+    name: Private key filename
+    description: Private key in the Home Assistant SSL directory, only required for legacy device TLS.
+  smithsonian_api_key:
+    name: Smithsonian API key
+    description: Optional unless using Smithsonian Open Access. Obtain a key from api.data.gov.
+  github_token:
+    name: GitHub token
+    description: Optional for Bing archive API rate limits. No repository permissions needed.
