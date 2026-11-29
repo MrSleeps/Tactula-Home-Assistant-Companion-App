@@ -21,7 +21,7 @@ from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
 from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery
 
-VERSION = '0.8.5'
+VERSION = '0.8.6'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
@@ -402,8 +402,11 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         await asyncio.gather(*confirmation_tasks, return_exceptions=True)
         db.close()
 
+    async def brand_mark(request):
+        return web.Response(body=(ROOT/'tactula-mark.svg').read_bytes(), content_type='image/svg+xml')
+
     app=web.Application(middlewares=[guard],client_max_size=64*1024)
-    app.add_routes([web.get('/',dashboard),web.get('/devices',dashboard),web.get('/diagnostics',diagnostics),web.get('/style.css',stylesheet),web.get('/dashboard.js',javascript),web.get('/api/v1/health',health),web.get('/api/v1/devices',list_devices),web.get('/api/v1/discovered',discovered),web.post('/api/v1/assisted-request',assisted_request),web.post('/api/v1/assisted-confirm',assisted_confirm),web.post('/api/v1/secure-pair',secure_pair),web.get('/api/v1/assisted-confirm/{request_id}',assisted_status),web.post('/api/v1/assisted-confirm/{request_id}/verify',verify_code),web.post('/api/v1/assisted-confirm/{request_id}/cancel',cancel_assisted),web.post('/pairing',pairing),web.post('/pairing/cancel',cancel_pairing),web.post('/rename-device',rename_device),web.post('/unpair',unpair),web.post('/api/v1/pair',register),web.post('/api/v1/devices/{id}/heartbeat',heartbeat)])
+    app.add_routes([web.get('/',dashboard),web.get('/devices',dashboard),web.get('/diagnostics',diagnostics),web.get('/style.css',stylesheet),web.get('/tactula-mark.svg',brand_mark),web.get('/dashboard.js',javascript),web.get('/api/v1/health',health),web.get('/api/v1/devices',list_devices),web.get('/api/v1/discovered',discovered),web.post('/api/v1/assisted-request',assisted_request),web.post('/api/v1/assisted-confirm',assisted_confirm),web.post('/api/v1/secure-pair',secure_pair),web.get('/api/v1/assisted-confirm/{request_id}',assisted_status),web.post('/api/v1/assisted-confirm/{request_id}/verify',verify_code),web.post('/api/v1/assisted-confirm/{request_id}/cancel',cancel_assisted),web.post('/pairing',pairing),web.post('/pairing/cancel',cancel_pairing),web.post('/rename-device',rename_device),web.post('/unpair',unpair),web.post('/api/v1/pair',register),web.post('/api/v1/devices/{id}/heartbeat',heartbeat)])
     app.on_startup.append(startup)
     import_image = install_wallpapers(app, data, csrf, VERSION, rows, storage_mib=wallpaper_storage_mib, remote_cache_mib=remote_cache_mib)
     available_sources = install_sources(app,data,csrf,VERSION,import_image,smithsonian_api_key,github_token)

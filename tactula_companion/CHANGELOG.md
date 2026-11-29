@@ -1,3 +1,10 @@
+## 0.8.6
+
+- Use the Tactula brand mark in the Companion interface and Home Assistant app store.
+- Expand the responsive workspace and keep navigation accessible on wide displays.
+- Reorganise gallery editing into settings, a searchable and paginated image picker, and a separate subscription preview. Keep the save action visible while editing.
+- No changes to pairing, gallery storage or firmware compatibility.
+
 ## 0.8.5
 
 - Editable Companion device display names without changing pairing IDs.
