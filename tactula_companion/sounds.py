@@ -111,7 +111,7 @@ def install(app, csrf, version, root):
         return web.Response(content_type='text/html', text=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="./style.css?v={esc(version)}"><title>Sounds · Tactula Companion</title><body><main>{chrome(version,"sounds")}<article>
 <section><h2>Sounds</h2><p>Upload a short WAV or MP3 for timer alarms on Home Assistant media players. Files are stored in Home Assistant Media / tactula-sounds, not on the touchscreen.</p>
-<p>Copy the alarm sound URL into Screen → Countdown timer alarm in the Tactula web portal. The chosen player must support the file format.</p>
+<p>Copy the alarm sound URL into Time → Countdown timer alarm in the Tactula web portal. The chosen player must support the file format.</p>
 <p>Maximum 10 MiB per sound, 100 files or 100 MiB total. This library is shared with Home Assistant and other Companion installations. Removing a sound will break alarms that use its URL.</p>
 {notice}<form id="sound-upload" data-csrf="{csrf}"><div id="drop-zone" tabindex="0" role="button" aria-label="Choose or drop sounds"><strong>Drag and drop sounds here</strong><span>or click to browse · WAV, MP3</span></div>
 <input id="sound-files" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" multiple hidden>
