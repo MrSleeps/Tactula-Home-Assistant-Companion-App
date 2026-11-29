@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 from aiohttp import ClientSession, ClientTimeout
@@ -150,7 +151,33 @@ async def secure_request(device, request, record, prepare, finalize, rollback):
             # After commit has been sent, retain pending key for explicit recovery.
 
 
-async def check_devices(keys):
+def verified_display(key, nonce, body):
+    display = body.get('display')
+    if not isinstance(display, dict): return None
+    w,h,r = (display.get(k) for k in ('width','height','rotation'))
+    if not all(type(v) is int for v in (w,h,r)) or not (1 <= w <= 4096 and 1 <= h <= 4096 and 0 <= r <= 3): return None
+    if not valid(key, f'display:{nonce}:{w}:{h}:{r}', display.get('proof')): return None
+    return {'width':w,'height':h,'rotation':r}
+
+
+def verified_runtime(key, nonce, body):
+    import ipaddress
+    import re
+    runtime = body.get('runtime')
+    if not isinstance(runtime, dict): return None
+    firmware, ip = runtime.get('firmware'), runtime.get('ip')
+    if not isinstance(firmware, str) or not re.fullmatch(r'[A-Za-z0-9._+~-]{1,80}', firmware): return None
+    if not isinstance(ip, str): return None
+    try:
+        address = ipaddress.IPv4Address(ip)
+        if address.is_unspecified or address.is_multicast or address.is_loopback: return None
+    except ValueError:
+        return None
+    if not valid(key, f'runtime:{nonce}:{firmware}:{ip}', runtime.get('proof')): return None
+    return {'firmware': firmware, 'ip': str(address)}
+
+
+async def check_devices(keys, geometry=None, runtime=None):
     """One fresh challenge per device; only a matching HMAC proves liveness."""
     import secrets
     token = os.getenv('SUPERVISOR_TOKEN')
@@ -190,6 +217,12 @@ async def check_devices(keys):
                         nonce=challenges[device]
                         if (event.get('topic')=='touchdeck/'+device[10:]+'/companion/pair/response' and body.get('version')==2 and body.get('mode')=='heartbeat' and body.get('status')=='online' and body.get('request_id')==nonce and valid(keys[device],'heartbeat:'+nonce,body.get('proof'))):
                             alive.add(device)
+                            if geometry is not None:
+                                display = verified_display(keys[device], nonce, body)
+                                if display is not None: geometry[device] = display
+                            if runtime is not None:
+                                info = verified_runtime(keys[device], nonce, body)
+                                if info is not None: runtime[device] = info
             except TimeoutError:
                 pass
     return alive
@@ -205,3 +238,46 @@ async def revoke_device(device, key):
     async with ClientSession(timeout=ClientTimeout(total=5)) as session:
         async with session.post('http://supervisor/core/api/services/mqtt/publish',headers={'Authorization':'Bearer '+token},json={'topic':'touchdeck/'+device[10:]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},allow_redirects=False) as response:
             return response.status==200
+
+
+async def advertise_gallery(keys, generations=None):
+    """Advertise the HA host's primary IPv4 address, authenticated per device."""
+    import ipaddress
+    import secrets
+    import time
+    token = os.getenv('SUPERVISOR_TOKEN')
+    if not token or not keys: return
+    headers = {'Authorization': 'Bearer '+token}
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=5)) as session:
+            async with session.get('http://supervisor/network/info', headers=headers, allow_redirects=False) as response:
+                if response.status != 200:
+                    logging.warning("Companion gallery discovery: Supervisor network/info HTTP %s", response.status)
+                    return
+                interfaces = (await response.json()).get('data', {}).get('interfaces', [])
+            host = None
+            for iface in sorted(interfaces, key=lambda x: not x.get('primary', False)):
+                if not iface.get('enabled', True): continue
+                for address in (iface.get('ipv4') or {}).get('address', []):
+                    ip = ipaddress.ip_interface(address).ip
+                    if ip.version == 4 and not (ip.is_loopback or ip.is_link_local or ip.is_unspecified):
+                        host = str(ip); break
+                if host: break
+            if not host:
+                logging.warning("Companion gallery discovery: no usable host IPv4 address")
+                return
+            for device, key in keys.items():
+                nonce = secrets.token_hex(16); stamp = int(time.time())
+                label = f'gallery-endpoint:{nonce}:{stamp}:{host}:9274'
+                message = {'version':2,'mode':'gallery_endpoint','request_id':nonce,'host':host,'time':stamp,'proof':proof(key,label)}
+                generation = (generations or {}).get(device)
+                if generation:
+                    message.update(generation=generation, generation_proof=proof(key,f'gallery-generation:{nonce}:{stamp}:{generation}'))
+                async with session.post('http://supervisor/core/api/services/mqtt/publish',headers=headers,json={'topic':'touchdeck/'+device[10:]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},allow_redirects=False) as response:
+                    if response.status != 200:
+                        logging.warning('Companion gallery announcement for %s: MQTT publish HTTP %s', device, response.status)
+                    else:
+                        logging.info('Companion gallery endpoint announced to %s at %s:9274', device, host)
+    except (OSError, ValueError, TimeoutError) as exc:
+        logging.warning('Companion gallery discovery failed: %s', type(exc).__name__)
+        return

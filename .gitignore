@@ -26,3 +26,11 @@ secrets.yaml
 .idea/
 *.log
 EOF
+
+__pycache__/
+*.py[cod]
+.venv/
+
+__pycache__/
+*.py[cod]
+.venv/

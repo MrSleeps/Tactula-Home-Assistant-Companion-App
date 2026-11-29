@@ -3,6 +3,6 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py ha_discovery.py ha_pairing.py secure_pairing.py style.css dashboard.js ./
+COPY app.py ha_discovery.py ha_pairing.py secure_pairing.py style.css dashboard.js wallpapers.py wallpapers.js galleries.py galleries.js delivery.py sources.py ui.py extra_sources.py sources.js media_folders.py ./
 EXPOSE 8099
 CMD ["python", "app.py"]

@@ -17,10 +17,11 @@ function render(list) {
   const rows = list.map(d=>{
     const tr=document.createElement('tr');
     for(const key of ['name','model','firmware','width','height','ip','online']) {
-      const td=tr.insertCell(); td.textContent=key==='online'?(d.online?'Online':'Offline'):d[key];
+      const td=tr.insertCell(); td.textContent=key==='online'?(d.online?'Online':'Offline'):(key==='ip'?(d[key]||'Not reported'):d[key]);
     }
     const cell=tr.insertCell();
     if(csrf) {
+      const edit=document.createElement('button');edit.type='button';edit.textContent='Edit name';edit.className='secondary-action';edit.onclick=()=>openRename(d);cell.append(edit);
       const f=document.createElement('form'); f.method='post';f.action='./unpair';
       for(const [name,value] of [['csrf',csrf],['id',d.id]]) {
         const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;f.append(input);
@@ -33,6 +34,16 @@ function render(list) {
   tbody.replaceChildren(...rows);
   if(dialog.open && !busy && list.some(d=>!baseline.has(d.id))) {dialog.close();token.value='';expires=0;}
 }
+const renameDialog=document.getElementById('rename-dialog');
+const renameName=document.getElementById('rename-name');
+const renameStatus=document.getElementById('rename-status');
+let renameId='';
+function openRename(d){renameId=d.id;renameName.value=d.name;renameStatus.textContent='';renameDialog.showModal();renameName.focus();renameName.select();}
+document.getElementById('rename-cancel').onclick=()=>renameDialog.close();
+document.getElementById('rename-form').onsubmit=async e=>{
+  e.preventDefault();const button=e.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
+  try{const r=await fetch('./rename-device',{method:'POST',body:new URLSearchParams({id:renameId,name:renameName.value,csrf:document.getElementById('ha-csrf').value})});if(!r.ok)throw Error(await r.text());renameDialog.close();await refresh();}catch(err){renameStatus.textContent=err.message;}finally{button.disabled=false;}
+};
 async function refresh(){try{render(await devices());}catch(e){console.warn('Device refresh failed');}}
 async function generate(){
   if(busy)return;busy=true;
@@ -47,7 +58,7 @@ async function generate(){
 function tick(){if(!dialog.open||!expires)return;const sec=Math.max(0,Math.ceil((expires-Date.now())/1000));countdown.textContent=sec?`Expires in ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`:'Token expired. Regenerate to continue.';if(!sec)token.value='';}
 async function cancel(){if(busy)return;busy=true;try{const r=await fetch('./pairing/cancel',{method:'POST',body:new URLSearchParams(new FormData(form))});if(!r.ok)throw Error('Could not cancel');dialog.close();token.value='';expires=0;}catch(e){countdown.textContent=e.message;}finally{busy=false;}}
 if(form){form.addEventListener('submit',e=>{e.preventDefault();generate();});document.getElementById('pair-regenerate').addEventListener('click',generate);document.getElementById('pair-close').addEventListener('click',cancel);dialog.addEventListener('cancel',e=>{e.preventDefault();cancel();});document.getElementById('pair-copy').addEventListener('click',async()=>{token.select();try{if(navigator.clipboard)await navigator.clipboard.writeText(token.value);else if(!document.execCommand('copy'))throw Error();}catch(e){countdown.textContent='Token selected; press Ctrl+C to copy.';}});}
-setInterval(refresh,5000);setInterval(tick,1000);
+refresh();setInterval(refresh,5000);setInterval(tick,1000);
 async function refreshDiscovery() {
   const status = document.getElementById('discovery-status');
   const list = document.getElementById('discovery-list');

@@ -1,3 +1,5 @@
+from galleries import install as install_galleries
+from delivery import install as install_delivery, gallery_snapshot
 """Tactula Companion: local registry and authenticated device API."""
 import hashlib
 import html
@@ -10,12 +12,16 @@ import secrets
 import sqlite3
 import time
 from pathlib import Path
+from ui import chrome
 from aiohttp import web
 from ha_discovery import discover
+from sources import install as install_sources
+from media_folders import install as install_media
+from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
-from secure_pairing import secure_request, check_devices, revoke_device
+from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery
 
-VERSION = '0.6.4'
+VERSION = '0.8.5'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
@@ -25,7 +31,7 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def create_app(local_test=False, data_dir=None, device_tls=False):
+def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_delivery=True, wallpaper_storage_mib=0, remote_cache_mib=1024, smithsonian_api_key="", github_token="", media_root=None):
     pairing_enabled = local_test or device_tls
     started = time.monotonic()
     data = Path(data_dir or os.getenv('TACTULA_DATA_DIR', '/data'))
@@ -37,7 +43,9 @@ def create_app(local_test=False, data_dir=None, device_tls=False):
         firmware TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
         ip TEXT NOT NULL, last_seen REAL NOT NULL, token_hash TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS pairing (hash TEXT PRIMARY KEY, expires REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS secure_keys (id TEXT PRIMARY KEY, key BLOB NOT NULL, state TEXT NOT NULL);''')
+        CREATE TABLE IF NOT EXISTS secure_keys (id TEXT PRIMARY KEY, key BLOB NOT NULL, state TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS display_geometry (id TEXT PRIMARY KEY, rotation INTEGER NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS clear_display_geometry AFTER DELETE ON devices BEGIN DELETE FROM display_geometry WHERE id=OLD.id; END;''')
     with db:
         db.execute("UPDATE devices SET last_seen=0 WHERE id IN (SELECT id FROM secure_keys)")
     os.chmod(data / 'devices.sqlite3', 0o600)
@@ -45,33 +53,45 @@ def create_app(local_test=False, data_dir=None, device_tls=False):
 
     @web.middleware
     async def guard(request, handler):
-        device_route = request.path == '/api/v1/pair' or (request.path.startswith('/api/v1/devices/') and request.path.endswith('/heartbeat'))
+        device_route = request.path.startswith('/api/v1/delivery/') or request.path == '/api/v1/pair' or (request.path.startswith('/api/v1/devices/') and request.path.endswith('/heartbeat'))
+        gallery_route = request.path.startswith('/api/v1/delivery/')
+        socket = request.transport.get_extra_info('sockname') if request.transport else None
+        gallery_listener = bool(socket and socket[1] == 9274)
+        if gallery_route and not wallpaper_delivery:
+            raise web.HTTPServiceUnavailable(text="Wallpaper delivery disabled in Home Assistant app configuration")
+        if gallery_listener and not gallery_route:
+            raise web.HTTPForbidden()
         if not local_test:
-            if device_route:
+            if gallery_route:
+                if not gallery_listener: raise web.HTTPForbidden()
+            elif device_route:
                 if not device_tls or not request.secure:
                     raise web.HTTPForbidden()
             elif request.secure or request.remote != INGRESS_IP:
                 raise web.HTTPForbidden()
         response = await handler(request)
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-            'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'"})
+            'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'self'"})
         return response
 
     def rows():
-        return [dict(row, online=time.time()-row['last_seen'] < ONLINE_SECONDS) for row in db.execute('SELECT id,name,model,firmware,width,height,ip,last_seen FROM devices ORDER BY name')]
+        return [dict(row, online=time.time()-row['last_seen'] < ONLINE_SECONDS) for row in db.execute('SELECT devices.id,name,model,firmware,width,height,ip,last_seen,rotation FROM devices LEFT JOIN display_geometry ON devices.id=display_geometry.id ORDER BY name')]
 
     async def dashboard(request):
         devices = rows()
         pairing_form = f'<form id="pair-form" method="post" action="./pairing"><input type="hidden" name="csrf" value="{csrf}"><button>Create pairing token</button></form>' if pairing_enabled else '<p>Manual pairing is disabled. Pair devices using Home Assistant discovery below.</p>'
         cards = ''.join('<tr>'+''.join('<td>'+html.escape(str(d[k]))+'</td>' for k in ('name','model','firmware','width','height','ip'))+f'<td>{"Online" if d["online"] else "Offline"}</td><td><form method="post" action="./unpair"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="id" value="{html.escape(d["id"], quote=True)}"><button class="danger-action">Unpair</button></form></td></tr>' for d in devices)
-        body = f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tactula Companion</title><link rel="stylesheet" href="./style.css?v={VERSION}"><body><main><header><div class="mark">T</div><div><h1>Tactula Companion</h1><p>Local touchscreen management</p></div><span class="version">v{VERSION}</span></header><div class="layout"><nav><a href="./">Overview</a><a href="#devices">Devices</a><a href="./api/v1/health">Diagnostics</a></nav><article><div class="grid"><section><p>Registered devices</p><h2 id="registered">{len(devices)}</h2></section><section><p>Online devices</p><h2 id="online">{sum(d['online'] for d in devices)}</h2></section></div><section id="devices"><h2>Devices</h2><p>Device status updates automatically. Pairing requires a compatible firmware build.</p>{pairing_form}<div class="scroll"><table><thead><tr><th>Name</th><th>Model</th><th>Firmware</th><th>Width</th><th>Height</th><th>IP</th><th>Status</th><th>Action</th></tr></thead><tbody id="device-rows">{cards or '<tr><td colspan="8">No devices registered.</td></tr>'}</tbody></table></div></section><section id="discovery"><h2>Discovered in Home Assistant</h2><p id="discovery-status">Checking Home Assistant device registry…</p><input id="ha-csrf" type="hidden" value="{csrf}"><ul id="discovery-list" class="device-list"></ul><p>Pair: compare the code on both screens and confirm in Home Assistant before accepting. Test confirmation is still available for older firmware.</p><p id="ha-pair-status" aria-live="polite"></p></section></article></div><footer>Development build · Tactula v2 ecosystem</footer></main><dialog id="pair-dialog"><h2>Pair a Tactula device</h2><p>Enter the server address and token in the Tactula Companion settings when compatible firmware is available.</p><textarea id="pair-token" readonly rows="2" aria-label="Pairing token"></textarea><p id="pair-countdown" aria-live="polite"></p><div class="actions"><button id="pair-copy" type="button">Copy token</button><button id="pair-regenerate" type="button">Regenerate</button><button id="pair-close" type="button">Cancel</button></div></dialog><dialog id="assisted-dialog" aria-labelledby="assisted-title" aria-describedby="assisted-message"><div class="pair-eyebrow">TACTULA COMPANION</div><h2 id="assisted-title">Pair a Tactula device</h2><p id="assisted-device" class="pair-device"></p><p id="assisted-message" role="status" aria-live="polite"></p><div id="assisted-code-panel" hidden><p class="code-label">Verification code</p><div id="assisted-code" class="verification-code"></div><p>Only confirm if the code on your touchscreen is identical.</p></div><div class="actions pair-actions"><button id="cancel-assisted" class="danger-action" type="button" hidden>Cancel request</button><button id="verify-code" class="primary-action" type="button" hidden>Codes match</button><button id="assisted-close" class="secondary-action" type="button" hidden>Close</button></div></dialog><script src="./dashboard.js?v={VERSION}" defer></script></body></html>'''
+        body = f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tactula Companion</title><link rel="stylesheet" href="./style.css?v={VERSION}"><body><main>{chrome(VERSION, 'devices' if request.path == '/devices' else 'overview')}<article><div class="grid"><section><p>Registered devices</p><h2 id="registered">{len(devices)}</h2></section><section><p>Online devices</p><h2 id="online">{sum(d['online'] for d in devices)}</h2></section></div><section id="devices"><h2>Devices</h2><p>Device status updates automatically. Names are local to Companion. Firmware and IP are last reported by the device (older firmware may not report them).</p>{pairing_form}<div class="scroll"><table><thead><tr><th>Name</th><th>Model</th><th>Firmware</th><th>Width</th><th>Height</th><th>IP</th><th>Status</th><th>Action</th></tr></thead><tbody id="device-rows">{cards or '<tr><td colspan="8">No devices registered.</td></tr>'}</tbody></table></div></section><section id="discovery"><h2>Discovered in Home Assistant</h2><p id="discovery-status">Checking Home Assistant device registry…</p><input id="ha-csrf" type="hidden" value="{csrf}"><ul id="discovery-list" class="device-list"></ul><p>Pair: compare the code on both screens and confirm in Home Assistant before accepting. Test confirmation is still available for older firmware.</p><p id="ha-pair-status" aria-live="polite"></p></section></article></div><footer>Development build · Tactula v2 ecosystem</footer></main><dialog id="rename-dialog"><h2>Edit device name</h2><form id="rename-form"><label>Name <input id="rename-name" type="text" maxlength="100" required></label><p id="rename-status" aria-live="polite"></p><div class="actions"><button type="submit">Save name</button><button type="button" id="rename-cancel">Cancel</button></div></form></dialog><dialog id="pair-dialog"><h2>Pair a Tactula device</h2><p>Enter the server address and token in the Tactula Companion settings when compatible firmware is available.</p><textarea id="pair-token" readonly rows="2" aria-label="Pairing token"></textarea><p id="pair-countdown" aria-live="polite"></p><div class="actions"><button id="pair-copy" type="button">Copy token</button><button id="pair-regenerate" type="button">Regenerate</button><button id="pair-close" type="button">Cancel</button></div></dialog><dialog id="assisted-dialog" aria-labelledby="assisted-title" aria-describedby="assisted-message"><div class="pair-eyebrow">TACTULA COMPANION</div><h2 id="assisted-title">Pair a Tactula device</h2><p id="assisted-device" class="pair-device"></p><p id="assisted-message" role="status" aria-live="polite"></p><div id="assisted-code-panel" hidden><p class="code-label">Verification code</p><div id="assisted-code" class="verification-code"></div><p>Only confirm if the code on your touchscreen is identical.</p></div><div class="actions pair-actions"><button id="cancel-assisted" class="danger-action" type="button" hidden>Cancel request</button><button id="verify-code" class="primary-action" type="button" hidden>Codes match</button><button id="assisted-close" class="secondary-action" type="button" hidden>Close</button></div></dialog><script src="./dashboard.js?v={VERSION}" defer></script></body></html>'''
         return web.Response(text=body, content_type='text/html')
+
+    async def diagnostics(request):
+        return web.Response(content_type='text/html', text=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css?v={VERSION}"><title>Diagnostics · Tactula Companion</title><body><main>{chrome(VERSION, "diagnostics")}<article><section><h2>Diagnostics</h2><p>Version {VERSION}</p><p>Registered devices: {len(rows())}</p><p>Online devices: {sum(d['online'] for d in rows())}</p><p>Wallpaper delivery: {"Enabled" if wallpaper_delivery else "Disabled"}</p><p>Remote cache limit: {remote_cache_mib} MiB</p><a href="./api/v1/health">View raw health data</a></section></article></div></main></body></html>''')
 
     async def stylesheet(request):
         return web.Response(text=(ROOT/'style.css').read_text(), content_type='text/css')
 
     async def health(request):
-        return web.json_response(dict(status='ok', version=VERSION, api_version=1, uptime_seconds=int(time.monotonic()-started), device_pairing=pairing_enabled))
+        return web.json_response(dict(status='ok', version=VERSION, api_version=1, uptime_seconds=int(time.monotonic()-started), device_pairing=pairing_enabled, wallpaper_delivery=wallpaper_delivery, remote_cache_mib=remote_cache_mib, remote_cache_active=True))
 
     async def authorize_form(request):
         form = await request.post()
@@ -97,6 +117,17 @@ def create_app(local_test=False, data_dir=None, device_tls=False):
 
     async def javascript(request):
         return web.Response(text=(ROOT/'dashboard.js').read_text(), content_type='application/javascript')
+
+    async def rename_device(request):
+        form = await authorize_form(request)
+        device_id = str(form.get('id',''))
+        name = str(form.get('name','')).strip()
+        if not name or len(name) > 100 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+            raise web.HTTPBadRequest(text='Enter a device name of 1–100 characters')
+        with db:
+            if not db.execute('UPDATE devices SET name=? WHERE id=?',(name,device_id)).rowcount:
+                raise web.HTTPNotFound(text='Device not found')
+        return web.json_response({'status':'ok','name':name})
 
     async def unpair(request):
         form = await authorize_form(request)
@@ -320,7 +351,8 @@ def create_app(local_test=False, data_dir=None, device_tls=False):
                 active = {v['device_id'] for v in confirmations.values() if v['status'] in ('pending','compare','saving')}
                 keys = {r['id']:r['key'] for r in db.execute('SELECT id,key FROM secure_keys') if r['id'] not in active}
                 if keys:
-                    alive = await check_devices(keys)
+                    geometry, runtime = {}, {}
+                    alive = await check_devices(keys, geometry, runtime)
                     pending = {r['id'] for r in db.execute("SELECT id FROM secure_keys WHERE state='pending'")}
                     registry = await discover() if alive & pending else {'devices':[]}
                     registry = {d['id']:d for d in registry['devices']}
@@ -335,6 +367,22 @@ def create_app(local_test=False, data_dir=None, device_tls=False):
                                 db.execute('INSERT OR IGNORE INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(device_id,str(d['name']),model,str(d['firmware']),width,height,'',0,'mqtt-only'))
                                 db.execute("UPDATE secure_keys SET state='paired' WHERE id=?",(device_id,))
                             db.execute('UPDATE devices SET last_seen=? WHERE id=?',(time.time(),device_id))
+                            if device_id in runtime:
+                                info = runtime[device_id]
+                                db.execute('UPDATE devices SET firmware=?,ip=? WHERE id=?',(info['firmware'],info['ip'],device_id))
+                            if device_id in geometry:
+                                g = geometry[device_id]
+                                db.execute('UPDATE devices SET width=?,height=? WHERE id=?',(g['width'],g['height'],device_id))
+                                db.execute('INSERT OR REPLACE INTO display_geometry VALUES (?,?)',(device_id,g['rotation']))
+                    if wallpaper_delivery:
+                        paired = {d: keys[d] for d in alive if db.execute("SELECT 1 FROM secure_keys WHERE id=? AND state='paired'",(d,)).fetchone()}
+                        generations = {}
+                        for d in paired:
+                            row = db.execute('SELECT width,height FROM devices WHERE id=?',(d,)).fetchone()
+                            if row:
+                                try: generations[d] = gallery_snapshot(data/'wallpapers', assigned(d), (row['width'],row['height']))[0]
+                                except (OSError, ValueError): pass
+                        await advertise_gallery(paired, generations)
             except Exception:
                 logging.warning('Companion authenticated status check unavailable')
             await asyncio.sleep(25)
@@ -355,16 +403,44 @@ def create_app(local_test=False, data_dir=None, device_tls=False):
         db.close()
 
     app=web.Application(middlewares=[guard],client_max_size=64*1024)
-    app.add_routes([web.get('/',dashboard),web.get('/style.css',stylesheet),web.get('/dashboard.js',javascript),web.get('/api/v1/health',health),web.get('/api/v1/devices',list_devices),web.get('/api/v1/discovered',discovered),web.post('/api/v1/assisted-request',assisted_request),web.post('/api/v1/assisted-confirm',assisted_confirm),web.post('/api/v1/secure-pair',secure_pair),web.get('/api/v1/assisted-confirm/{request_id}',assisted_status),web.post('/api/v1/assisted-confirm/{request_id}/verify',verify_code),web.post('/api/v1/assisted-confirm/{request_id}/cancel',cancel_assisted),web.post('/pairing',pairing),web.post('/pairing/cancel',cancel_pairing),web.post('/unpair',unpair),web.post('/api/v1/pair',register),web.post('/api/v1/devices/{id}/heartbeat',heartbeat)])
+    app.add_routes([web.get('/',dashboard),web.get('/devices',dashboard),web.get('/diagnostics',diagnostics),web.get('/style.css',stylesheet),web.get('/dashboard.js',javascript),web.get('/api/v1/health',health),web.get('/api/v1/devices',list_devices),web.get('/api/v1/discovered',discovered),web.post('/api/v1/assisted-request',assisted_request),web.post('/api/v1/assisted-confirm',assisted_confirm),web.post('/api/v1/secure-pair',secure_pair),web.get('/api/v1/assisted-confirm/{request_id}',assisted_status),web.post('/api/v1/assisted-confirm/{request_id}/verify',verify_code),web.post('/api/v1/assisted-confirm/{request_id}/cancel',cancel_assisted),web.post('/pairing',pairing),web.post('/pairing/cancel',cancel_pairing),web.post('/rename-device',rename_device),web.post('/unpair',unpair),web.post('/api/v1/pair',register),web.post('/api/v1/devices/{id}/heartbeat',heartbeat)])
     app.on_startup.append(startup)
+    import_image = install_wallpapers(app, data, csrf, VERSION, rows, storage_mib=wallpaper_storage_mib, remote_cache_mib=remote_cache_mib)
+    available_sources = install_sources(app,data,csrf,VERSION,import_image,smithsonian_api_key,github_token)
+    media_folders, media_images = install_media(app, data, csrf, VERSION, import_image, root=media_root or Path("/media"), prune=import_image.prune_media)
+    assigned = install_galleries(app, data, csrf, VERSION, rows, available_sources, media_folders, media_images)
+    install_delivery(app, data, db, assigned)
     app.on_cleanup.append(cleanup)
     return app
 
 
+def read_options(path):
+    raw = json.loads(path.read_text()) if path.exists() else {}
+    if not isinstance(raw, dict):
+        raise ValueError('App options must be a JSON object')
+    options = dict(wallpaper_delivery=True, wallpaper_storage_mib=0,
+                   remote_cache_mib=1024, log_level='info', device_tls=False,
+                   certfile='fullchain.pem', keyfile='privkey.pem', smithsonian_api_key='', github_token='')
+    options.update(raw)
+    for name in ('wallpaper_delivery', 'device_tls'):
+        if type(options[name]) is not bool:
+            raise ValueError(f'Invalid {name}: expected boolean')
+    for name, minimum in (('wallpaper_storage_mib', 0), ('remote_cache_mib', 64)):
+        value = options[name]
+        if type(value) is not int or not (minimum <= value <= 1048576 or (name == 'wallpaper_storage_mib' and value == 0)):
+            raise ValueError(f'Invalid {name}: expected MiB within configured range')
+    for name in ('smithsonian_api_key', 'github_token'):
+        if not isinstance(options[name],str) or len(options[name])>4096: raise ValueError(f'Invalid {name}')
+    if options['log_level'] not in ('debug', 'info', 'warning', 'error'):
+        raise ValueError('Invalid log_level')
+    return options
+
+
 async def serve():
     local = os.getenv('TACTULA_LOCAL_TEST') == '1'
-    options_path = Path('/data/options.json')
-    options = json.loads(options_path.read_text()) if options_path.exists() and not local else {}
+    options_path = Path(os.getenv('TACTULA_DATA_DIR', '/data')) / 'options.json'
+    options = read_options(options_path)
+    logging.getLogger().setLevel(options['log_level'].upper())
     tls_enabled = bool(options.get('device_tls', False))
     context = None
     if tls_enabled:
@@ -377,12 +453,14 @@ async def serve():
         context.load_cert_chain(Path('/ssl') / cert, Path('/ssl') / key)
     if local:
         logging.warning('Local test mode: ingress restriction disabled; use isolated network only')
-    runner = web.AppRunner(create_app(local, device_tls=tls_enabled), access_log=None)
+    runner = web.AppRunner(create_app(local, device_tls=tls_enabled, wallpaper_delivery=options['wallpaper_delivery'], wallpaper_storage_mib=options['wallpaper_storage_mib'], remote_cache_mib=options['remote_cache_mib'], smithsonian_api_key=options['smithsonian_api_key'], github_token=options['github_token']), access_log=None)
     await runner.setup()
     try:
         await web.TCPSite(runner, '0.0.0.0', 8099).start()
+        if options['wallpaper_delivery']:
+            await web.TCPSite(runner, '0.0.0.0', 9274).start()
         if context:
-            await web.TCPSite(runner, '0.0.0.0', 9274, ssl_context=context).start()
+            await web.TCPSite(runner, '0.0.0.0', 9275, ssl_context=context).start()
         logging.info('Tactula Companion %s started; device TLS=%s', VERSION, tls_enabled)
         await asyncio.Event().wait()
     finally:

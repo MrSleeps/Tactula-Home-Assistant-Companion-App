@@ -1,2 +1,3 @@
 aiohttp>=3.13.3,<4
 cryptography>=46,<49
+Pillow>=12.0,<13
