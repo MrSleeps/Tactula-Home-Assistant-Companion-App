@@ -19,6 +19,24 @@
 - Add an upload queue with progress indicators, duplicate detection and failed upload retries.
 - Provide built-in audio previews and human-readable sound names.
 - Add a Copy URL button and expandable alarm URL details.
+- Automatically refresh the sound library following successful uploads.
+- Store sounds in Home Assistant Media, allowing playback when Companion is stopped.
+- Enforce audio validation, individual file size and total library limits.
+
+### Firmware integration
+- Provide a signed, paginated sound catalogue for securely paired Tactula devices.
+- Supply measured duration metadata for automatic alarm repetition.
+- Reuse the authenticated delivery infrastructure; compatible firmware can select sounds directly.
+
+### Device management
+- Combine width and height into one resolution column, with online/offline indicators and improved actions.
+- Confirm before unpairing and exclude paired devices from the discovery list.
+- Refresh device rows only when their information changes.
+
+### Security and compatibility
+- Protect sound storage against path traversal and symlink access, and use atomic uploads.
+- Enable writable Home Assistant Media for sounds while keeping subscribed original photographs read-only.
+- Preserve existing pairing, galleries and configuration. Automatic sound selection requires compatible Tactula v2 firmware.
 
 ## 0.8.5
 
