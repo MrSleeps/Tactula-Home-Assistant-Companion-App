@@ -72,3 +72,37 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
                 r=await client.get(jpg,headers=headers(jpg)); self.assertEqual(Image.open(io.BytesIO(await r.read())).size,(800,1280))
                 with sqlite3.connect(data+'/devices.sqlite3') as db: db.execute('DELETE FROM secure_keys WHERE id=?',(ident,))
                 self.assertEqual((await client.get(jpg,headers=headers(jpg))).status,401)
+
+    async def test_sound_catalogue_authentication(self):
+        import wave
+        from pathlib import Path
+        from sounds import save_sound
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)/'data'
+            media = Path(tmp)/'media'
+            media.mkdir()
+            audio = io.BytesIO()
+            with wave.open(audio,'wb') as wav:
+                wav.setparams((1,2,8000,0,'NONE','not compressed'))
+                wav.writeframes(b'\\0\\0'*800)
+            name,_ = save_sound(media,'Bong.wav',audio.getvalue())
+            async with TestClient(TestServer(create_app(True,data,media_root=media))) as client:
+                ident='touchdeck_123abc'; key=secrets.token_bytes(32)
+                with sqlite3.connect(data/'devices.sqlite3') as db:
+                    db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(ident,'S3','S3','test',480,320,'',0,'mqtt-only'))
+                    db.execute('INSERT INTO secure_keys VALUES (?,?,?)',(ident,key,'paired'))
+                path='/api/v1/delivery/sounds/0'
+                def headers():
+                    stamp=str(int(time.time())); nonce=secrets.token_hex(16)
+                    return {'X-Tactula-Device':ident,'X-Tactula-Time':stamp,'X-Tactula-Nonce':nonce,'X-Tactula-Proof':proof(key,f'gallery-v1:{ident}:{stamp}:{nonce}:GET:{path}')}
+                self.assertEqual((await client.get(path)).status,401)
+                h=headers(); response=await client.get(path,headers=h)
+                self.assertEqual(response.status,200)
+                raw=await response.read(); digest=hashlib.sha256(raw).hexdigest()
+                self.assertEqual(response.headers['X-Tactula-Digest'],digest)
+                self.assertEqual(response.headers['X-Tactula-Proof'],proof(key,f'gallery-response-v1:{h["X-Tactula-Nonce"]}:{path}:{digest}'))
+                self.assertEqual((await response.json())['sounds'],[{'name':'Bong','format':'WAV','url':'media-source://media_source/local/tactula-sounds/'+name,'duration_ms':100}])
+                self.assertEqual((await client.get(path,headers=h)).status,401)
+                with sqlite3.connect(data/'devices.sqlite3') as db:
+                    db.execute('DELETE FROM secure_keys WHERE id=?',(ident,))
+                self.assertEqual((await client.get(path,headers=headers())).status,401)

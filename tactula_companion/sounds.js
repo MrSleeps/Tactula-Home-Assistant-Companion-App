@@ -104,6 +104,7 @@ form.addEventListener('submit', async event => {
   update();
   status.textContent = entries.some(e => e.state === 'failed') ?
     'Retry failed uploads or refresh to see successful sounds.' : 'All files processed.';
+  if (!entries.some(e => e.state === 'failed')) { window.location.href = './sounds?uploaded=1'; return; }
   const refresh = document.createElement('a');
   refresh.href = './sounds';
   refresh.textContent = 'Refresh library';

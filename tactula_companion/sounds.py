@@ -160,7 +160,7 @@ def install(app, csrf, version, root):
 <div id="upload-queue" hidden><div class="queue-heading"><strong id="file-selection" aria-live="polite"></strong><div class="actions"><button id="clear-selection" type="button" class="secondary-action">Clear selection</button><button id="upload-submit" type="submit" disabled>Upload sounds</button></div></div>
 <progress id="upload-progress" aria-label="Sounds processed" hidden></progress><div class="queue-scroll"><table class="upload-table"><thead><tr><th>Format</th><th>Filename</th><th>Size</th><th>Status</th></tr></thead><tbody id="upload-rows"></tbody></table></div></div></form>
 <p id="upload-status" role="status" aria-live="polite"></p><noscript>Enable JavaScript to use the sound uploader.</noscript></section>
-<section><h2>Sound library ({len(sounds)})</h2><p id="sound-copy-status" role="status" aria-live="polite"></p><div class="sound-list">{''.join(rows) or '<p>No sounds uploaded yet.</p>'}</div></section></article></div></main><script src="./sounds.js?v={esc(version)}-library2" defer></script></body></html>''')
+<section><h2>Sound library ({len(sounds)})</h2><p id="sound-copy-status" role="status" aria-live="polite"></p><div class="sound-list">{''.join(rows) or '<p>No sounds uploaded yet.</p>'}</div></section></article></div></main><script src="./sounds.js?v={esc(version)}-library3" defer></script></body></html>''')
 
     async def upload(request):
         if request.content_type != 'multipart/form-data':

@@ -9,28 +9,36 @@ async function devices() {
   if (!response.ok) throw Error('Unable to retrieve devices');
   return (await response.json()).devices;
 }
+let lastDeviceSignature = null, lastDiscoverySignature = null, refreshing = false, discovering = false;
 function render(list) {
   document.getElementById('registered').textContent = list.length;
   document.getElementById('online').textContent = list.filter(d=>d.online).length;
   const tbody = document.getElementById('device-rows');
   const csrf = document.getElementById('ha-csrf').value;
+  const signature = JSON.stringify(list.map(({id,name,model,firmware,width,height,ip,online})=>({id,name,model,firmware,width,height,ip,online})));
+  if (signature === lastDeviceSignature) return;
+  lastDeviceSignature = signature;
   const rows = list.map(d=>{
     const tr=document.createElement('tr');
-    for(const key of ['name','model','firmware','width','height','ip','online']) {
-      const td=tr.insertCell(); td.textContent=key==='online'?(d.online?'Online':'Offline'):(key==='ip'?(d[key]||'Not reported'):d[key]);
+    for(const key of ['name','model','firmware','display','ip','online']) {
+      const td=tr.insertCell();
+      if(key==='online'){
+        const status=document.createElement('span');status.className='device-state '+(d.online?'is-online':'is-offline');status.textContent=d.online?'Online':'Offline';td.append(status);
+      }else if(key==='display') td.textContent=d.width+' × '+d.height;
+      else td.textContent=d[key]||'Not reported';
     }
-    const cell=tr.insertCell();
+    const cell=tr.insertCell();const actions=document.createElement('div');actions.className='registered-actions';cell.append(actions);
     if(csrf) {
-      const edit=document.createElement('button');edit.type='button';edit.textContent='Edit name';edit.className='secondary-action';edit.onclick=()=>openRename(d);cell.append(edit);
+      const edit=document.createElement('button');edit.type='button';edit.textContent='Edit name';edit.className='secondary-action';edit.onclick=()=>openRename(d);actions.append(edit);
       const f=document.createElement('form'); f.method='post';f.action='./unpair';
       for(const [name,value] of [['csrf',csrf],['id',d.id]]) {
         const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;f.append(input);
       }
-      const button=document.createElement('button');button.textContent='Unpair';button.className='danger-action';f.append(button);cell.append(f);
+      const button=document.createElement('button');button.textContent='Unpair';button.className='danger-action';f.append(button);f.addEventListener('submit',e=>{if(!confirm('Unpair '+d.name+'? It will need to be paired again.'))e.preventDefault();});actions.append(f);
     }
     return tr;
   });
-  if(!rows.length){const tr=document.createElement('tr');const td=tr.insertCell();td.colSpan=8;td.textContent='No devices registered.';rows.push(tr);}
+  if(!rows.length){const tr=document.createElement('tr');const td=tr.insertCell();td.colSpan=7;td.textContent='No devices registered.';rows.push(tr);}
   tbody.replaceChildren(...rows);
   if(dialog.open && !busy && list.some(d=>!baseline.has(d.id))) {dialog.close();token.value='';expires=0;}
 }
@@ -44,7 +52,7 @@ document.getElementById('rename-form').onsubmit=async e=>{
   e.preventDefault();const button=e.currentTarget.querySelector('button[type="submit"]');button.disabled=true;
   try{const r=await fetch('./rename-device',{method:'POST',body:new URLSearchParams({id:renameId,name:renameName.value,csrf:document.getElementById('ha-csrf').value})});if(!r.ok)throw Error(await r.text());renameDialog.close();await refresh();}catch(err){renameStatus.textContent=err.message;}finally{button.disabled=false;}
 };
-async function refresh(){try{render(await devices());}catch(e){console.warn('Device refresh failed');}}
+async function refresh(){if(refreshing)return;refreshing=true;try{render(await devices());}catch(e){console.warn('Device refresh failed');}finally{refreshing=false;}}
 async function generate(){
   if(busy)return;busy=true;
   try {
@@ -60,14 +68,19 @@ async function cancel(){if(busy)return;busy=true;try{const r=await fetch('./pair
 if(form){form.addEventListener('submit',e=>{e.preventDefault();generate();});document.getElementById('pair-regenerate').addEventListener('click',generate);document.getElementById('pair-close').addEventListener('click',cancel);dialog.addEventListener('cancel',e=>{e.preventDefault();cancel();});document.getElementById('pair-copy').addEventListener('click',async()=>{token.select();try{if(navigator.clipboard)await navigator.clipboard.writeText(token.value);else if(!document.execCommand('copy'))throw Error();}catch(e){countdown.textContent='Token selected; press Ctrl+C to copy.';}});}
 refresh();setInterval(refresh,5000);setInterval(tick,1000);
 async function refreshDiscovery() {
+  if(discovering)return;discovering=true;
   const status = document.getElementById('discovery-status');
   const list = document.getElementById('discovery-list');
   try {
     const r = await fetch('./api/v1/discovered', {cache:'no-store'});
     if (!r.ok) throw Error();
     const d = await r.json();
-    status.textContent = d.status === 'ok' ? `${d.devices.length} Tactula device(s) found in Home Assistant.` : d.status === 'unavailable' ? 'Home Assistant Supervisor is not available in this development container.' : 'Unable to read Home Assistant device registry.';
-    const rows = d.devices.map(device => {
+    const available=d.devices.filter(device=>device.pairing_state!=='paired');
+    status.textContent = d.status === 'ok' ? (available.length ? `${available.length} device(s) available to pair or recover.` : 'All discovered Tactula devices are paired.') : d.status === 'unavailable' ? 'Home Assistant Supervisor is not available in this development container.' : 'Unable to read Home Assistant device registry.';
+    const signature=JSON.stringify(available);
+    if(signature===lastDiscoverySignature)return;
+    lastDiscoverySignature=signature;
+    const rows = available.map(device => {
       const li = document.createElement('li'); li.className = 'device-row';
       const info = document.createElement('div'); info.className = 'device-info';
       const name = document.createElement('strong'); name.className = 'device-name'; name.textContent = device.name;
@@ -89,7 +102,7 @@ async function refreshDiscovery() {
       li.append(info, actions); return li;
     });
     list.replaceChildren(...rows);
-  } catch(e) {status.textContent='Discovery request failed.';list.replaceChildren();}
+  } catch(e) {status.textContent='Discovery request failed. Retrying automatically.';} finally {discovering=false;}
 }
 refreshDiscovery();setInterval(refreshDiscovery,30000);
 
