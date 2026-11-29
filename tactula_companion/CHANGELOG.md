@@ -1,9 +1,24 @@
 ## 0.8.6
 
+### Branding and interface
 - Use the Tactula brand mark in the Companion interface and Home Assistant app store.
 - Expand the responsive workspace and keep navigation accessible on wide displays.
-- Reorganise gallery editing into settings, a searchable and paginated image picker, and a separate subscription preview. Keep the save action visible while editing.
-- No changes to pairing, gallery storage or firmware compatibility.
+- Improve consistency of buttons, form controls, spacing and responsive layouts.
+
+### Gallery management
+- Reorganise gallery editing into separate settings, image selection and subscription preview areas.
+- Add a searchable and paginated image picker with a selected-images-only filter.
+- Keep the save action visible while editing galleries.
+- Add collapsible source and subscription previews.
+- Improve usability when managing large image collections.
+
+### Sound library
+- Add a dedicated Sounds page for managing custom countdown timer alarms.
+- Support WAV and MP3 uploads with automatic audio duration detection.
+- Support multiple file uploads using drag and drop.
+- Add an upload queue with progress indicators, duplicate detection and failed upload retries.
+- Provide built-in audio previews and human-readable sound names.
+- Add a Copy URL button and expandable alarm URL details.
 
 ## 0.8.5
 
