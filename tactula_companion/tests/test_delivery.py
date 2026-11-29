@@ -84,7 +84,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
             audio = io.BytesIO()
             with wave.open(audio,'wb') as wav:
                 wav.setparams((1,2,8000,0,'NONE','not compressed'))
-                wav.writeframes(b'\\0\\0'*800)
+                wav.writeframes(bytes(1600))
             name,_ = save_sound(media,'Bong.wav',audio.getvalue())
             async with TestClient(TestServer(create_app(True,data,media_root=media))) as client:
                 ident='touchdeck_123abc'; key=secrets.token_bytes(32)
