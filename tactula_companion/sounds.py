@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import html
+import math
 import os
 import re
 import secrets
@@ -9,6 +10,9 @@ import stat
 from contextlib import contextmanager
 from pathlib import Path
 from aiohttp import web
+from mutagen.mp3 import MP3
+from mutagen.wave import WAVE
+from mutagen import MutagenError
 from ui import chrome
 
 FOLDER = 'tactula-sounds'
@@ -46,6 +50,27 @@ def entries(fd):
         if stat.S_ISREG(st.st_mode):
             result.append((name, st.st_size))
     return result
+
+
+def sound_duration_ms(fd, name):
+    """Read the audio stream duration, not a guess based on file size."""
+    try:
+        with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), 'rb') as stream:
+            st = os.fstat(stream.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_SOUND:
+                return 0
+            info = (WAVE(stream) if name.endswith('.wav') else MP3(stream)).info
+            length = float(info.length)
+            if not math.isfinite(length) or not 0 < length <= 10800:
+                return 0
+            return math.ceil(length * 1000)
+    except (OSError, ValueError, MutagenError, OverflowError, EOFError):
+        return 0
+
+
+def sound_library(root):
+    with sound_dir(root) as fd:
+        return [(name, size, sound_duration_ms(fd, name)) for name, size in entries(fd)]
 
 
 def sound_name(filename, raw):
@@ -93,25 +118,26 @@ def install(app, csrf, version, root):
 
     async def page(request):
         try:
-            with sound_dir(root) as fd:
-                sounds = entries(fd)
+            sounds = await asyncio.to_thread(sound_library, root)
         except FileNotFoundError:
             sounds = []
         except OSError:
             raise web.HTTPServiceUnavailable(text='Sound storage unavailable.')
         rows = []
-        for name, size in sounds:
+        for name, size, duration in sounds:
             uri = 'media-source://media_source/local/' + FOLDER + '/' + name
-            rows.append(f'<section><h3>{esc(name)}</h3><p>{size / 1024:.1f} KiB</p>'
+            alarm_uri = uri + (f'#tactula-duration-ms={duration}' if duration else '')
+            duration_label = f'{duration / 1000:.3f} seconds' if duration else 'Duration unavailable'
+            rows.append(f'<section><h3>{esc(name)}</h3><p>{size / 1024:.1f} KiB · {duration_label}</p>'
                         f'<audio controls preload="none" src="./sounds/play/{name}"></audio>'
-                        f'<label>Alarm sound URL<input readonly value="{esc(uri)}"></label>'
+                        f'<label>Tactula alarm URL<input readonly value="{esc(alarm_uri)}"></label>'
                         f'<form method="post" action="./sounds/delete/{name}"><input type="hidden" name="csrf" value="{csrf}">'
                         '<button class="danger-action">Remove sound</button></form></section>')
         notice = '<p role="status">Sound uploaded. Copy its alarm sound URL below.</p>' if request.query.get('uploaded') else ''
         return web.Response(content_type='text/html', text=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="./style.css?v={esc(version)}"><title>Sounds · Tactula Companion</title><body><main>{chrome(version,"sounds")}<article>
 <section><h2>Sounds</h2><p>Upload a short WAV or MP3 for timer alarms on Home Assistant media players. Files are stored in Home Assistant Media / tactula-sounds, not on the touchscreen.</p>
-<p>Copy the alarm sound URL into Time → Countdown timer alarm in the Tactula web portal. The chosen player must support the file format.</p>
+<p>Copy the Tactula alarm URL into Time → Countdown timer alarm in the Tactula web portal. It includes the measured sound duration when available; Tactula removes this metadata before sending the standard URL to Home Assistant. The chosen player must support the file format.</p>
 <p>Maximum 10 MiB per sound, 100 files or 100 MiB total. This library is shared with Home Assistant and other Companion installations. Removing a sound will break alarms that use its URL.</p>
 {notice}<form id="sound-upload" data-csrf="{csrf}"><div id="drop-zone" tabindex="0" role="button" aria-label="Choose or drop sounds"><strong>Drag and drop sounds here</strong><span>or click to browse · WAV, MP3</span></div>
 <input id="sound-files" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" multiple hidden>
