@@ -20,12 +20,12 @@ def gallery_snapshot(root, ids, size):
     return generation, revisions
 
 
-def install(app, data, db, assigned):
+def install(app, data, db, assigned, media_root=None):
     root = data / 'wallpapers'
     seen = {}
     slots = asyncio.Semaphore(2)
 
-    def authenticate(request):
+    def authenticate(request, require_geometry=True):
         device = request.headers.get('X-Tactula-Device', '')
         nonce = request.headers.get('X-Tactula-Nonce', '')
         stamp = request.headers.get('X-Tactula-Time', '')
@@ -46,7 +46,7 @@ def install(app, data, db, assigned):
         seen[device, nonce] = int(stamp) + 61
         size = (row['width'], row['height'])
         fmt = next((k for k,v in FORMATS.items() if v == size), None)
-        if row['rotation'] is None or fmt is None:
+        if require_geometry and (row['rotation'] is None or fmt is None):
             raise web.HTTPConflict(text='Awaiting supported authenticated display geometry')
         return device, fmt, size, row['key'], nonce
 
@@ -113,6 +113,25 @@ def install(app, data, db, assigned):
             raise web.HTTPNotFound()
         return signed(raw,key,nonce,request.path,'image/jpeg')
 
+    async def sounds(request):
+        device, _, _, key, nonce = authenticate(request, require_geometry=False)
+        from sounds import sound_catalog
+        from pathlib import Path
+        try:
+            async with slots:
+                catalog = await asyncio.to_thread(sound_catalog, Path(media_root or '/media'))
+        except OSError:
+            raise web.HTTPServiceUnavailable(text='Sound library unavailable')
+        current = db.execute("SELECT key FROM secure_keys WHERE id=? AND state='paired'", (device,)).fetchone()
+        if not current or current['key'] != key:
+            raise web.HTTPUnauthorized()
+        page = int(request.match_info['page'])
+        start = page * 12
+        result = {'version': 1, 'page': page, 'more': start + 12 < len(catalog),
+                  'sounds': catalog[start:start+12]}
+        return signed(json.dumps(result, separators=(',', ':')).encode(), key, nonce, request.path, 'application/json')
+
+    app.router.add_get(r'/api/v1/delivery/sounds/{page:[0-9]{1,2}}', sounds, allow_head=False)
     app.router.add_get('/api/v1/delivery/manifest', manifest, allow_head=False)
     app.router.add_get(r'/api/v1/delivery/manifest/{page:[0-9]{1,8}}', manifest, allow_head=False)
     app.router.add_get(r'/api/v1/delivery/images/{id:[0-9a-f]{32}}.jpg', image, allow_head=False)

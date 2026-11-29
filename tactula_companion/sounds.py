@@ -73,6 +73,20 @@ def sound_library(root):
         return [(name, size, sound_duration_ms(fd, name)) for name, size in entries(fd)]
 
 
+def display_name(name):
+    return name.rsplit('-', 1)[0].replace('-', ' ').replace('_', ' ').strip().capitalize()
+
+
+def sound_catalog(root):
+    try:
+        sounds = sound_library(root)
+    except FileNotFoundError:
+        sounds = []
+    return [{'name': display_name(name), 'format': Path(name).suffix[1:].upper(),
+             'url': 'media-source://media_source/local/' + FOLDER + '/' + name,
+             'duration_ms': duration} for name, size, duration in sounds]
+
+
 def sound_name(filename, raw):
     suffix = Path(filename).suffix.lower()
     if suffix == '.wav':
@@ -128,23 +142,25 @@ def install(app, csrf, version, root):
             uri = 'media-source://media_source/local/' + FOLDER + '/' + name
             alarm_uri = uri + (f'#tactula-duration-ms={duration}' if duration else '')
             duration_label = f'{duration / 1000:.3f} seconds' if duration else 'Duration unavailable'
-            rows.append(f'<section><h3>{esc(name)}</h3><p>{size / 1024:.1f} KiB · {duration_label}</p>'
-                        f'<audio controls preload="none" src="./sounds/play/{name}"></audio>'
-                        f'<label>Tactula alarm URL<input readonly value="{esc(alarm_uri)}"></label>'
+            rows.append(f'<div class="sound-card"><div class="sound-info"><strong>{esc(display_name(name))}</strong>'
+                        f'<span>{esc(Path(name).suffix[1:].upper())} · {size / 1024:.1f} KiB · {duration_label}</span></div>'
+                        f'<audio controls preload="metadata" src="./sounds/play/{name}"></audio>'
+                        f'<div class="sound-actions"><button type="button" class="sound-copy secondary-action" data-url="{esc(alarm_uri)}">Copy URL</button>'
                         f'<form method="post" action="./sounds/delete/{name}"><input type="hidden" name="csrf" value="{csrf}">'
-                        '<button class="danger-action">Remove sound</button></form></section>')
+                        '<button class="danger-action">Remove</button></form></div>'
+                        f'<details class="sound-details"><summary>Show alarm URL</summary><input aria-label="Tactula alarm URL" readonly value="{esc(alarm_uri)}"></details></div>')
         notice = '<p role="status">Sound uploaded. Copy its alarm sound URL below.</p>' if request.query.get('uploaded') else ''
         return web.Response(content_type='text/html', text=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="./style.css?v={esc(version)}"><title>Sounds · Tactula Companion</title><body><main>{chrome(version,"sounds")}<article>
+<link rel="stylesheet" href="./style.css?v={esc(version)}-library2"><title>Sounds · Tactula Companion</title><body><main>{chrome(version,"sounds")}<article>
 <section><h2>Sounds</h2><p>Upload a short WAV or MP3 for timer alarms on Home Assistant media players. Files are stored in Home Assistant Media / tactula-sounds, not on the touchscreen.</p>
-<p>Copy the Tactula alarm URL into Time → Countdown timer alarm in the Tactula web portal. It includes the measured sound duration when available; Tactula removes this metadata before sending the standard URL to Home Assistant. The chosen player must support the file format.</p>
+<p>Choose a sound in the Tactula Time settings, or use Copy URL to configure it manually. Your player must support the sound format.</p>
 <p>Maximum 10 MiB per sound, 100 files or 100 MiB total. This library is shared with Home Assistant and other Companion installations. Removing a sound will break alarms that use its URL.</p>
 {notice}<form id="sound-upload" data-csrf="{csrf}"><div id="drop-zone" tabindex="0" role="button" aria-label="Choose or drop sounds"><strong>Drag and drop sounds here</strong><span>or click to browse · WAV, MP3</span></div>
 <input id="sound-files" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" multiple hidden>
 <div id="upload-queue" hidden><div class="queue-heading"><strong id="file-selection" aria-live="polite"></strong><div class="actions"><button id="clear-selection" type="button" class="secondary-action">Clear selection</button><button id="upload-submit" type="submit" disabled>Upload sounds</button></div></div>
 <progress id="upload-progress" aria-label="Sounds processed" hidden></progress><div class="queue-scroll"><table class="upload-table"><thead><tr><th>Format</th><th>Filename</th><th>Size</th><th>Status</th></tr></thead><tbody id="upload-rows"></tbody></table></div></div></form>
 <p id="upload-status" role="status" aria-live="polite"></p><noscript>Enable JavaScript to use the sound uploader.</noscript></section>
-<h2>Sound library ({len(sounds)})</h2>{''.join(rows) or '<p>No sounds uploaded yet.</p>'}</article></div></main><script src="./sounds.js?v={esc(version)}-queue1" defer></script></body></html>''')
+<section><h2>Sound library ({len(sounds)})</h2><p id="sound-copy-status" role="status" aria-live="polite"></p><div class="sound-list">{''.join(rows) or '<p>No sounds uploaded yet.</p>'}</div></section></article></div></main><script src="./sounds.js?v={esc(version)}-library2" defer></script></body></html>''')
 
     async def upload(request):
         if request.content_type != 'multipart/form-data':

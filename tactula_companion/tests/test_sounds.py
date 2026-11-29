@@ -50,7 +50,11 @@ class SoundTests(unittest.IsolatedAsyncioTestCase):
                 name = files[0].name
                 self.assertIn('media-source://media_source/local/tactula-sounds/' + name,
                               await (await c.get('/sounds')).text())
-                self.assertIn('#tactula-duration-ms=100', await (await c.get('/sounds')).text())
+                page = await (await c.get('/sounds')).text()
+                self.assertIn('#tactula-duration-ms=100', page)
+                self.assertIn('Copy URL', page)
+                self.assertIn('<strong>Alarm</strong>', page)
+                self.assertEqual((await c.get('/api/v1/delivery/sounds/0')).status, 401)
                 preview = await c.get('/sounds/play/' + name)
                 self.assertEqual(preview.content_type, 'audio/wav')
                 self.assertEqual(await preview.read(), wav())

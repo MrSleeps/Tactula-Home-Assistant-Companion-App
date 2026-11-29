@@ -414,7 +414,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
     media_folders, media_images = install_media(app, data, csrf, VERSION, import_image, root=media_root or Path("/media"), prune=import_image.prune_media)
     install_sounds(app, csrf, VERSION, media_root or Path('/media'))
     assigned = install_galleries(app, data, csrf, VERSION, rows, available_sources, media_folders, media_images)
-    install_delivery(app, data, db, assigned)
+    install_delivery(app, data, db, assigned, media_root)
     app.on_cleanup.append(cleanup)
     return app
 

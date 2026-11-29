@@ -115,3 +115,26 @@ for (const f of document.querySelectorAll('form[action^="./sounds/delete/"]')) {
   });
 }
 update();
+
+for (const button of document.querySelectorAll('.sound-copy')) {
+  button.addEventListener('click', async () => {
+    const card = button.closest('.sound-card');
+    const field = card.querySelector('input[readonly]');
+    const status = document.getElementById('sound-copy-status');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(button.dataset.url);
+      } else {
+        card.querySelector('details').open = true;
+        field.focus(); field.select();
+        if (!document.execCommand('copy')) throw Error('Copy unavailable');
+      }
+      button.textContent = 'Copied';
+      status.textContent = 'Alarm URL copied.';
+    } catch (err) {
+      card.querySelector('details').open = true;
+      field.focus(); field.select();
+      status.textContent = 'URL selected. Press Ctrl+C to copy.';
+    }
+  });
+}
