@@ -19,7 +19,7 @@ panel_title: Tactula Companion
 panel_admin: true
 map:
   - ssl:ro
-  - media:ro
+  - media:rw
 ports:
   9274/tcp: 9274
   9275/tcp: null
