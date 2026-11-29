@@ -25,6 +25,12 @@ class SoundTests(unittest.IsolatedAsyncioTestCase):
             data = Path(tmp)/'data'
             async with TestClient(TestServer(create_app(True, data, media_root=root))) as c:
                 page = await (await c.get('/sounds')).text()
+                for control in ('drop-zone', 'sound-files', 'upload-queue', 'upload-progress', 'upload-rows'):
+                    self.assertIn('id="' + control + '"', page)
+                self.assertIn('multiple hidden', page)
+                script = await c.get('/sounds.js')
+                self.assertEqual(script.status, 200)
+                self.assertIn('e.dataTransfer.files', await script.text())
                 csrf = re.search(r'name="csrf" value="([^"]+)"', page)[1]
                 def form(token=csrf, name='Alarm.WAV', raw=None):
                     d = FormData()
@@ -36,6 +42,9 @@ class SoundTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await c.post('/sounds/upload', data=form(name='bad.html'))).status, 400)
                 self.assertEqual((await c.post('/sounds/upload', data=form(), allow_redirects=False)).status, 303)
                 self.assertEqual((await c.post('/sounds/upload', data=form(), allow_redirects=False)).status, 303)
+                response = await c.post('/sounds/upload', data=form(), headers={'Accept':'application/json'})
+                self.assertEqual(response.status, 200)
+                self.assertTrue((await response.json())['duplicate'])
                 files = list((root/'tactula-sounds').iterdir())
                 self.assertEqual(len(files), 1)
                 name = files[0].name

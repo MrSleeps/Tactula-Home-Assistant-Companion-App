@@ -68,7 +68,7 @@ def save_sound(root, filename, raw):
     with sound_dir(root, create=True) as fd:
         existing = entries(fd)
         if any(n == name for n, _ in existing):
-            return name
+            return name, True
         if len(existing) >= MAX_FILES or sum(n for _, n in existing) + len(raw) > MAX_TOTAL:
             raise ValueError('Sound library is full (100 files or 100 MiB).')
         tmp = '.upload-' + secrets.token_hex(16)
@@ -83,7 +83,7 @@ def save_sound(root, filename, raw):
                 os.unlink(tmp, dir_fd=fd)
             except FileNotFoundError:
                 pass
-    return name
+    return name, False
 
 
 def install(app, csrf, version, root):
@@ -113,9 +113,12 @@ def install(app, csrf, version, root):
 <section><h2>Sounds</h2><p>Upload a short WAV or MP3 for timer alarms on Home Assistant media players. Files are stored in Home Assistant Media / tactula-sounds, not on the touchscreen.</p>
 <p>Copy the alarm sound URL into Screen → Countdown timer alarm in the Tactula web portal. The chosen player must support the file format.</p>
 <p>Maximum 10 MiB per sound, 100 files or 100 MiB total. This library is shared with Home Assistant and other Companion installations. Removing a sound will break alarms that use its URL.</p>
-{notice}<form method="post" enctype="multipart/form-data" action="./sounds/upload"><input type="hidden" name="csrf" value="{csrf}">
-<label>Sound file<input type="file" name="sound" accept=".wav,.mp3,audio/wav,audio/mpeg" required></label><button>Upload sound</button></form></section>
-<h2>Sound library ({len(sounds)})</h2>{''.join(rows) or '<p>No sounds uploaded yet.</p>'}</article></div></main></body></html>''')
+{notice}<form id="sound-upload" data-csrf="{csrf}"><div id="drop-zone" tabindex="0" role="button" aria-label="Choose or drop sounds"><strong>Drag and drop sounds here</strong><span>or click to browse · WAV, MP3</span></div>
+<input id="sound-files" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" multiple hidden>
+<div id="upload-queue" hidden><div class="queue-heading"><strong id="file-selection" aria-live="polite"></strong><div class="actions"><button id="clear-selection" type="button" class="secondary-action">Clear selection</button><button id="upload-submit" type="submit" disabled>Upload sounds</button></div></div>
+<progress id="upload-progress" aria-label="Sounds processed" hidden></progress><div class="queue-scroll"><table class="upload-table"><thead><tr><th>Format</th><th>Filename</th><th>Size</th><th>Status</th></tr></thead><tbody id="upload-rows"></tbody></table></div></div></form>
+<p id="upload-status" role="status" aria-live="polite"></p><noscript>Enable JavaScript to use the sound uploader.</noscript></section>
+<h2>Sound library ({len(sounds)})</h2>{''.join(rows) or '<p>No sounds uploaded yet.</p>'}</article></div></main><script src="./sounds.js?v={esc(version)}-queue1" defer></script></body></html>''')
 
     async def upload(request):
         if request.content_type != 'multipart/form-data':
@@ -142,11 +145,13 @@ def install(app, csrf, version, root):
             raise web.HTTPBadRequest(text='Upload one sound at a time.')
         try:
             async with lock:
-                await asyncio.to_thread(save_sound, root, field.filename, bytes(raw))
+                name, duplicate = await asyncio.to_thread(save_sound, root, field.filename, bytes(raw))
         except ValueError as exc:
             raise web.HTTPBadRequest(text=str(exc))
         except OSError:
             raise web.HTTPServiceUnavailable(text='Cannot save sound. Check the writable Home Assistant media mount and free space.')
+        if request.headers.get('Accept') == 'application/json':
+            return web.json_response({'name': name, 'duplicate': duplicate})
         raise web.HTTPSeeOther(location='../sounds?uploaded=1')
 
     async def play(request):
@@ -183,5 +188,8 @@ def install(app, csrf, version, root):
             raise web.HTTPNotFound()
         raise web.HTTPSeeOther(location='../../sounds')
 
-    app.add_routes([web.get('/sounds', page), web.post('/sounds/upload', upload),
+    async def javascript(request):
+        return web.Response(body=Path(__file__).with_name('sounds.js').read_bytes(), content_type='application/javascript')
+
+    app.add_routes([web.get('/sounds.js', javascript), web.get('/sounds', page), web.post('/sounds/upload', upload),
                     web.get('/sounds/play/{name}', play), web.post('/sounds/delete/{name}', delete)])
