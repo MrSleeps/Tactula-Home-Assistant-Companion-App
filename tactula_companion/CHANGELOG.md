@@ -1,3 +1,9 @@
+## 0.8.7
+
+- Extend the shared sound catalogue with filename aliases for notifications and timer alarms.
+- Clarify shared audio usage in the Sounds page.
+- Retain existing Home Assistant media URLs and authenticated catalogue compatibility.
+
 ## 0.8.6
 
 ### Branding and interface

@@ -77,13 +77,19 @@ def display_name(name):
     return name.rsplit('-', 1)[0].replace('-', ' ').replace('_', ' ').strip().capitalize()
 
 
+def sound_alias(name):
+    """Stable original-name alias reconstructed from the stored digest name."""
+    stem, suffix = name.rsplit('.', 1)
+    return stem.rsplit('-', 1)[0] + '.' + suffix
+
+
 def sound_catalog(root):
     try:
         sounds = sound_library(root)
     except FileNotFoundError:
         sounds = []
     return [{'name': display_name(name), 'format': Path(name).suffix[1:].upper(),
-             'url': 'media-source://media_source/local/' + FOLDER + '/' + name,
+             'alias': sound_alias(name), 'url': 'media-source://media_source/local/' + FOLDER + '/' + name,
              'duration_ms': duration} for name, size, duration in sounds]
 
 
@@ -149,12 +155,12 @@ def install(app, csrf, version, root):
                         f'<form method="post" action="./sounds/delete/{name}"><input type="hidden" name="csrf" value="{csrf}">'
                         '<button class="danger-action">Remove</button></form></div>'
                         f'<details class="sound-details"><summary>Show alarm URL</summary><input aria-label="Tactula alarm URL" readonly value="{esc(alarm_uri)}"></details></div>')
-        notice = '<p role="status">Sound uploaded. Copy its alarm sound URL below.</p>' if request.query.get('uploaded') else ''
+        notice = '<p role="status">Sound uploaded. Select it in Tactula or copy its media URL below.</p>' if request.query.get('uploaded') else ''
         return web.Response(content_type='text/html', text=f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="./style.css?v={esc(version)}-library2"><title>Sounds · Tactula Companion</title><body><main>{chrome(version,"sounds")}<article>
-<section><h2>Sounds</h2><p>Upload a short WAV or MP3 for timer alarms on Home Assistant media players. Files are stored in Home Assistant Media / tactula-sounds, not on the touchscreen.</p>
-<p>Choose a sound in the Tactula Time settings, or use Copy URL to configure it manually. Your player must support the sound format.</p>
-<p>Maximum 10 MiB per sound, 100 files or 100 MiB total. This library is shared with Home Assistant and other Companion installations. Removing a sound will break alarms that use its URL.</p>
+<section><h2>Sounds</h2><p>Upload a short WAV or MP3 for notifications and timer alarms on Home Assistant media players. Files are stored in Home Assistant Media / tactula-sounds, not on the touchscreen.</p>
+<p>Choose a sound in the Tactula Audio, Notifications or Time settings, or use Copy URL to configure it manually. Your player must support the sound format.</p>
+<p>Maximum 10 MiB per sound, 100 files or 100 MiB total. This library is shared with Home Assistant and other Companion installations. Removing a sound will affect notifications and alarms that use its URL.</p>
 {notice}<form id="sound-upload" data-csrf="{csrf}"><div id="drop-zone" tabindex="0" role="button" aria-label="Choose or drop sounds"><strong>Drag and drop sounds here</strong><span>or click to browse · WAV, MP3</span></div>
 <input id="sound-files" type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" multiple hidden>
 <div id="upload-queue" hidden><div class="queue-heading"><strong id="file-selection" aria-live="polite"></strong><div class="actions"><button id="clear-selection" type="button" class="secondary-action">Clear selection</button><button id="upload-submit" type="submit" disabled>Upload sounds</button></div></div>

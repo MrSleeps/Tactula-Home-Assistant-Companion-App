@@ -64,3 +64,7 @@ Drag and drop one or more WAV or MP3 files onto the upload area under **Sounds**
 The Sounds page reads WAV and MP3 duration metadata and includes it as a `#tactula-duration-ms=...` suffix in the Tactula alarm URL. Paste that URL into the firmware timer settings to fill in the duration automatically. This suffix is for Tactula, not Home Assistant; the firmware strips it before playback. For sounds without readable metadata, set the duration manually if using repeat mode.
 
 The device sound dropdown uses the authenticated delivery listener on port 9274. Enable `wallpaper_delivery` (the existing delivery switch) for this feature; manual audio URLs remain usable without it. The Sounds library refreshes automatically after a successful upload queue.
+
+### Shared audio aliases
+
+The authenticated sound catalogue also includes an `alias` field derived from the original normalised filename, without the content digest. Paired Tactula devices can resolve a unique alias (for example `doorbell.wav`) to the existing Home Assistant media-source URL. If several sounds have the same alias, select a specific catalogue item by its full URI. Existing catalogue clients can ignore the additional field. The files remain on Home Assistant Media and no new public endpoint is exposed.
