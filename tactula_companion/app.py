@@ -22,7 +22,7 @@ from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
 from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery
 
-VERSION = '0.8.6'
+VERSION = '0.8.7'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
