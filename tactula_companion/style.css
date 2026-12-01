@@ -116,3 +116,5 @@ section{padding:clamp(16px,2vw,24px)}
 
 /* Registered device table and compact status. */
 .registered-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.registered-actions form{margin:0}.registered-actions button{white-space:nowrap}.device-state{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px}.device-state::before{content:'';width:8px;height:8px;border-radius:50%;background:#8191a6}.device-state.is-online::before{background:#86cba3}#devices th:nth-child(4),#devices td:nth-child(4),#devices td:nth-child(5){white-space:nowrap}#rename-form label{display:grid;gap:8px}#rename-name{width:100%}
+
+#mqtt-pairing-status{padding:10px 12px;border-radius:8px;border:1px solid #303a53}#mqtt-pairing-status[data-state=unavailable]{color:#ffd0a6;border-color:#a76838;background:#33251c}#mqtt-pairing-status[data-state=ready]{color:#91d5a9}
