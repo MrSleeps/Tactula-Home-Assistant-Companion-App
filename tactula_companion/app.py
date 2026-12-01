@@ -20,9 +20,9 @@ from media_folders import install as install_media
 from sounds import install as install_sounds
 from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
-from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery
+from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery, mqtt_ready
 
-VERSION = '0.8.7'
+VERSION = '0.8.8'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
@@ -82,7 +82,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         devices = rows()
         pairing_form = f'<form id="pair-form" method="post" action="./pairing"><input type="hidden" name="csrf" value="{csrf}"><button>Create pairing token</button></form>' if pairing_enabled else '<p>Manual pairing is disabled. Pair devices using Home Assistant discovery below.</p>'
         cards = ''.join('<tr>'+''.join('<td>'+html.escape(str(d[k]))+'</td>' for k in ('name','model','firmware'))+f'<td>{d["width"]} × {d["height"]}</td><td>{html.escape(d["ip"] or "Not reported")}</td><td>{"Online" if d["online"] else "Offline"}</td><td><form method="post" action="./unpair"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="id" value="{html.escape(d["id"], quote=True)}"><button class="danger-action">Unpair</button></form></td></tr>' for d in devices)
-        body = f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tactula Companion</title><link rel="stylesheet" href="./style.css?v={VERSION}-devices2"><body><main>{chrome(VERSION, 'devices' if request.path == '/devices' else 'overview')}<article><div class="grid"><section><p>Registered devices</p><h2 id="registered">{len(devices)}</h2></section><section><p>Online devices</p><h2 id="online">{sum(d['online'] for d in devices)}</h2></section></div><section id="devices"><h2>Devices</h2><p>Device status updates automatically. Names are local to Companion. Firmware and IP are last reported by the device (older firmware may not report them).</p>{pairing_form}<div class="scroll"><table><thead><tr><th>Name</th><th>Model</th><th>Firmware</th><th>Display</th><th>IP address</th><th>Status</th><th>Actions</th></tr></thead><tbody id="device-rows">{cards or '<tr><td colspan="7">No devices registered.</td></tr>'}</tbody></table></div></section><section id="discovery"><h2>Pair a device</h2><p id="discovery-status">Checking Home Assistant device registry…</p><input id="ha-csrf" type="hidden" value="{csrf}"><ul id="discovery-list" class="device-list"></ul><p>Pair: compare the code on both screens and confirm in Home Assistant before accepting. Test confirmation is still available for older firmware.</p><p id="ha-pair-status" aria-live="polite"></p></section></article></div><footer>Development build · Tactula v2 ecosystem</footer></main><dialog id="rename-dialog"><h2>Edit device name</h2><form id="rename-form"><label>Name <input id="rename-name" type="text" maxlength="100" required></label><p id="rename-status" aria-live="polite"></p><div class="actions"><button type="submit">Save name</button><button type="button" id="rename-cancel">Cancel</button></div></form></dialog><dialog id="pair-dialog"><h2>Pair a Tactula device</h2><p>Enter the server address and token in the Tactula Companion settings when compatible firmware is available.</p><textarea id="pair-token" readonly rows="2" aria-label="Pairing token"></textarea><p id="pair-countdown" aria-live="polite"></p><div class="actions"><button id="pair-copy" type="button">Copy token</button><button id="pair-regenerate" type="button">Regenerate</button><button id="pair-close" type="button">Cancel</button></div></dialog><dialog id="assisted-dialog" aria-labelledby="assisted-title" aria-describedby="assisted-message"><div class="pair-eyebrow">TACTULA COMPANION</div><h2 id="assisted-title">Pair a Tactula device</h2><p id="assisted-device" class="pair-device"></p><p id="assisted-message" role="status" aria-live="polite"></p><div id="assisted-code-panel" hidden><p class="code-label">Verification code</p><div id="assisted-code" class="verification-code"></div><p>Only confirm if the code on your touchscreen is identical.</p></div><div class="actions pair-actions"><button id="cancel-assisted" class="danger-action" type="button" hidden>Cancel request</button><button id="verify-code" class="primary-action" type="button" hidden>Codes match</button><button id="assisted-close" class="secondary-action" type="button" hidden>Close</button></div></dialog><script src="./dashboard.js?v={VERSION}-devices2" defer></script></body></html>'''
+        body = f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tactula Companion</title><link rel="stylesheet" href="./style.css?v={VERSION}-devices2"><body><main>{chrome(VERSION, 'devices' if request.path == '/devices' else 'overview')}<article><div class="grid"><section><p>Registered devices</p><h2 id="registered">{len(devices)}</h2></section><section><p>Online devices</p><h2 id="online">{sum(d['online'] for d in devices)}</h2></section></div><section id="devices"><h2>Devices</h2><p>Device status updates automatically. Names are local to Companion. Firmware and IP are last reported by the device (older firmware may not report them).</p>{pairing_form}<div class="scroll"><table><thead><tr><th>Name</th><th>Model</th><th>Firmware</th><th>Display</th><th>IP address</th><th>Status</th><th>Actions</th></tr></thead><tbody id="device-rows">{cards or '<tr><td colspan="7">No devices registered.</td></tr>'}</tbody></table></div></section><section id="discovery"><h2>Pair a device</h2><p>Home Assistant must have a working MQTT broker connection before devices can be paired.</p><p id="mqtt-pairing-status" role="status" aria-live="polite">Checking MQTT connection…</p><p id="discovery-status">Checking Home Assistant device registry…</p><input id="ha-csrf" type="hidden" value="{csrf}"><ul id="discovery-list" class="device-list"></ul><p>Pair: compare the code on both screens and confirm in Home Assistant before accepting. Test confirmation is still available for older firmware.</p><p id="ha-pair-status" aria-live="polite"></p></section></article></div><footer>Development build · Tactula v2 ecosystem</footer></main><dialog id="rename-dialog"><h2>Edit device name</h2><form id="rename-form"><label>Name <input id="rename-name" type="text" maxlength="100" required></label><p id="rename-status" aria-live="polite"></p><div class="actions"><button type="submit">Save name</button><button type="button" id="rename-cancel">Cancel</button></div></form></dialog><dialog id="pair-dialog"><h2>Pair a Tactula device</h2><p>Enter the server address and token in the Tactula Companion settings when compatible firmware is available.</p><textarea id="pair-token" readonly rows="2" aria-label="Pairing token"></textarea><p id="pair-countdown" aria-live="polite"></p><div class="actions"><button id="pair-copy" type="button">Copy token</button><button id="pair-regenerate" type="button">Regenerate</button><button id="pair-close" type="button">Cancel</button></div></dialog><dialog id="assisted-dialog" aria-labelledby="assisted-title" aria-describedby="assisted-message"><div class="pair-eyebrow">TACTULA COMPANION</div><h2 id="assisted-title">Pair a Tactula device</h2><p id="assisted-device" class="pair-device"></p><p id="assisted-message" role="status" aria-live="polite"></p><div id="assisted-code-panel" hidden><p class="code-label">Verification code</p><div id="assisted-code" class="verification-code"></div><p>Only confirm if the code on your touchscreen is identical.</p></div><div class="actions pair-actions"><button id="cancel-assisted" class="danger-action" type="button" hidden>Cancel request</button><button id="verify-code" class="primary-action" type="button" hidden>Codes match</button><button id="assisted-close" class="secondary-action" type="button" hidden>Close</button></div></dialog><script src="./dashboard.js?v={VERSION}-devices2" defer></script></body></html>'''
         return web.Response(text=body, content_type='text/html')
 
     async def diagnostics(request):
@@ -170,7 +170,9 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
             used = db.execute('DELETE FROM pairing WHERE hash=? AND expires>?',(digest(pairing_token),time.time()))
             if used.rowcount != 1:
                 raise web.HTTPUnauthorized()
-            if db.execute('SELECT 1 FROM devices WHERE id=? UNION SELECT 1 FROM secure_keys WHERE id=?',(fields[0],fields[0])).fetchone():
+            if not records.get('mqtt_ready'):
+            raise web.HTTPServiceUnavailable(text='Home Assistant MQTT is unavailable. Configure or reconnect MQTT before pairing.')
+        if db.execute('SELECT 1 FROM devices WHERE id=? UNION SELECT 1 FROM secure_keys WHERE id=?',(fields[0],fields[0])).fetchone():
                 raise web.HTTPConflict(text='Unpair existing device first')
             db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(*fields,width,height,request.remote or '',time.time(),digest(token)))
         return web.json_response({'token':token},status=201)
@@ -188,7 +190,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         return web.json_response({'status':'ok'})
 
     discovery_lock = asyncio.Lock()
-    discovery_cache = {"status": "unavailable", "devices": []}
+    discovery_cache = {"status": "unavailable", "devices": [], "mqtt_ready": False}
     discovery_time = -60.0
 
     async def discovered(request):
@@ -196,6 +198,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         async with discovery_lock:
             if time.monotonic() - discovery_time >= 30:
                 discovery_cache = await discover()
+                discovery_cache["mqtt_ready"] = await mqtt_ready() if discovery_cache["status"] == "ok" else False
                 discovery_time = time.monotonic()
         return web.json_response(dict(discovery_cache, devices=[dict(d, pairing_state=(db.execute('SELECT state FROM secure_keys WHERE id=?',(d['id'],)).fetchone() or [''])[0]) for d in discovery_cache['devices']]))
 
@@ -216,6 +219,8 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         records = json.loads(result.text)
         if records['status'] != 'ok' or not any(d['id'] == device_id for d in records['devices']):
             raise web.HTTPNotFound()
+        if not records.get('mqtt_ready'):
+            raise web.HTTPServiceUnavailable(text='Home Assistant MQTT is unavailable. Configure or reconnect MQTT before pairing.')
         now = time.monotonic()
         if now - probe_times.get(device_id, -60) < 10:
             raise web.HTTPTooManyRequests()
@@ -241,6 +246,8 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         records = json.loads((await discovered(request)).text)
         if records['status'] != 'ok' or not any(d['id'] == device_id for d in records['devices']):
             raise web.HTTPNotFound()
+        if not records.get('mqtt_ready'):
+            raise web.HTTPServiceUnavailable(text='Home Assistant MQTT is unavailable. Configure or reconnect MQTT before pairing.')
         now = time.monotonic()
         for key, value in list(confirmations.items()):
             if value['status'] not in ('pending','compare','saving') and now - value['created'] > 300:
