@@ -35,7 +35,7 @@ class PairLifecycle(AioHTTPTestCase):
         async def simulate(device_id,rid,record,prepare,finalize,rollback):
             self.assertEqual(device_id,device['id']);prepare(key);finalize();return 'paired'
         csrf=re.search(r'id="ha-csrf" type="hidden" value="([^"]+)"',await (await self.client.get('/')).text())[1]
-        with patch('app.discover',AsyncMock(return_value={'status':'ok','devices':[device]})),patch('app.secure_request',simulate),patch('app.revoke_device',AsyncMock(return_value=True)) as revoke:
+        with patch('app.mqtt_ready', AsyncMock(return_value=True)), patch('app.discover',AsyncMock(return_value={'status':'ok','devices':[device]})),patch('app.secure_request',simulate),patch('app.revoke_device',AsyncMock(return_value=True)) as revoke:
             path='/api/v1/secure-pair'
             self.assertEqual((await self.client.post(path,data={'id':device['id'],'csrf':'bad'})).status,403)
             r=await self.client.post(path,data={'id':device['id'],'csrf':csrf});self.assertEqual(r.status,202)
@@ -117,7 +117,7 @@ class RetryTests(AioHTTPTestCase):
         async def pending(*args):
             await asyncio.Event().wait()
         csrf=re.search(r'id="ha-csrf" type="hidden" value="([^"]+)"',await (await self.client.get('/')).text())[1]
-        with patch('app.discover',AsyncMock(return_value={'status':'ok','devices':[device]})),patch('app.secure_request',pending):
+        with patch('app.mqtt_ready', AsyncMock(return_value=True)), patch('app.discover',AsyncMock(return_value={'status':'ok','devices':[device]})),patch('app.secure_request',pending):
             data={'id':device['id'],'csrf':csrf}
             first=await self.client.post('/api/v1/secure-pair',data=data)
             rid=(await first.json())['request_id']
