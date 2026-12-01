@@ -1,3 +1,8 @@
+## 0.8.9
+
+- Fix a startup indentation error introduced in 0.8.8.
+- Restore manual token registration and apply the MQTT readiness guard to the correct secure pairing endpoint.
+
 ## 0.8.8
 
 - Explain the Home Assistant MQTT requirement on the pairing screen.
