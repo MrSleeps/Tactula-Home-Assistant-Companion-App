@@ -22,7 +22,7 @@ from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
 from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery, mqtt_ready
 
-VERSION = '0.8.8'
+VERSION = '0.8.9'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
@@ -170,9 +170,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
             used = db.execute('DELETE FROM pairing WHERE hash=? AND expires>?',(digest(pairing_token),time.time()))
             if used.rowcount != 1:
                 raise web.HTTPUnauthorized()
-            if not records.get('mqtt_ready'):
-            raise web.HTTPServiceUnavailable(text='Home Assistant MQTT is unavailable. Configure or reconnect MQTT before pairing.')
-        if db.execute('SELECT 1 FROM devices WHERE id=? UNION SELECT 1 FROM secure_keys WHERE id=?',(fields[0],fields[0])).fetchone():
+            if db.execute('SELECT 1 FROM devices WHERE id=? UNION SELECT 1 FROM secure_keys WHERE id=?',(fields[0],fields[0])).fetchone():
                 raise web.HTTPConflict(text='Unpair existing device first')
             db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(*fields,width,height,request.remote or '',time.time(),digest(token)))
         return web.json_response({'token':token},status=201)
@@ -282,6 +280,8 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         device = next((d for d in records['devices'] if d['id']==device_id),None) if records['status']=='ok' else None
         if not device:
             raise web.HTTPNotFound()
+        if not records.get('mqtt_ready'):
+            raise web.HTTPServiceUnavailable(text='Home Assistant MQTT is unavailable. Configure or reconnect MQTT before pairing.')
         if db.execute('SELECT 1 FROM devices WHERE id=? UNION SELECT 1 FROM secure_keys WHERE id=?',(device_id,device_id)).fetchone():
             raise web.HTTPConflict(text='Already paired or pending recovery')
         now = time.monotonic()
