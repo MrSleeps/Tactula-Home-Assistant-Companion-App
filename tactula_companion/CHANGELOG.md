@@ -1,3 +1,9 @@
+## 0.8.8
+
+- Explain the Home Assistant MQTT requirement on the pairing screen.
+- Verify MQTT publish and receive before enabling assisted pairing; automatically retry after a disconnect.
+- Reject assisted pairing requests when MQTT is unavailable. No firmware changes required.
+
 ## 0.8.7
 
 - Extend the shared sound catalogue with filename aliases for notifications and timer alarms.

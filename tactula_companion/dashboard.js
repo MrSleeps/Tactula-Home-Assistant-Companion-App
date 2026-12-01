@@ -71,13 +71,17 @@ async function refreshDiscovery() {
   if(discovering)return;discovering=true;
   const status = document.getElementById('discovery-status');
   const list = document.getElementById('discovery-list');
+  const mqtt = document.getElementById('mqtt-pairing-status');
   try {
     const r = await fetch('./api/v1/discovered', {cache:'no-store'});
     if (!r.ok) throw Error();
     const d = await r.json();
     const available=d.devices.filter(device=>device.pairing_state!=='paired');
     status.textContent = d.status === 'ok' ? (available.length ? `${available.length} device(s) available to pair or recover.` : 'All discovered Tactula devices are paired.') : d.status === 'unavailable' ? 'Home Assistant Supervisor is not available in this development container.' : 'Unable to read Home Assistant device registry.';
-    const signature=JSON.stringify(available);
+    const ready=d.mqtt_ready === true;
+    mqtt.textContent=ready?'MQTT connected — ready to pair.':'MQTT unavailable — configure or reconnect the MQTT integration in Home Assistant. Pairing will become available automatically.';
+    mqtt.dataset.state=ready?'ready':'unavailable';
+    const signature=JSON.stringify([ready,available]);
     if(signature===lastDiscoverySignature)return;
     lastDiscoverySignature=signature;
     const rows = available.map(device => {
@@ -89,7 +93,7 @@ async function refreshDiscovery() {
       const actions = document.createElement('div'); actions.className = 'device-actions';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'primary-action';
       b.textContent = device.pairing_state === 'paired' ? 'Paired' : device.pairing_state === 'pending' ? 'Recovery pending' : 'Pair';
-      b.disabled = !!device.pairing_state; b.addEventListener('click', () => sendConfirm(device.id, b, true, device.name)); actions.append(b);
+      b.disabled = !ready || !!device.pairing_state; b.addEventListener('click', () => sendConfirm(device.id, b, true, device.name)); actions.append(b);
       if (device.pairing_state === 'pending') {
         const f = document.createElement('form'); f.method = 'post'; f.action = './unpair';
         for (const [name, value] of [['csrf', document.getElementById('ha-csrf').value], ['id', device.id]]) {
@@ -98,11 +102,11 @@ async function refreshDiscovery() {
         const reset = document.createElement('button'); reset.textContent = 'Clear pending pairing'; reset.className = 'danger-action'; f.append(reset); actions.append(f);
       }
       const t = document.createElement('button'); t.textContent = 'Test confirmation'; t.type = 'button'; t.className = 'secondary-action';
-      t.addEventListener('click', () => sendConfirm(device.id, t, false, device.name)); actions.append(t);
+      t.disabled = !ready; t.addEventListener('click', () => sendConfirm(device.id, t, false, device.name)); actions.append(t);
       li.append(info, actions); return li;
     });
     list.replaceChildren(...rows);
-  } catch(e) {status.textContent='Discovery request failed. Retrying automatically.';} finally {discovering=false;}
+  } catch(e) {status.textContent='Discovery request failed. Retrying automatically.'; mqtt.textContent='MQTT connection could not be verified. Retrying automatically.'; mqtt.dataset.state='unavailable'; lastDiscoverySignature=''; list.querySelectorAll('button.primary-action,button.secondary-action').forEach(b=>b.disabled=true);} finally {discovering=false;}
 }
 refreshDiscovery();setInterval(refreshDiscovery,30000);
 
@@ -178,5 +182,5 @@ async function sendConfirm(id, button, secure=false, name=id) {
       refresh();refreshDiscovery();return;
     }
     update('Request timed out.');
-  } catch(e){update(e.message);} finally{confirming=false;button.disabled=false;verify.hidden=true;verify.onclick=null;cancelButton.hidden=true;cancelButton.onclick=null;codePanel.hidden=true;codeText.textContent='';closeButton.hidden=false;closeButton.focus();}
+  } catch(e){update(e.message);} finally{confirming=false;button.disabled=document.getElementById('mqtt-pairing-status').dataset.state!=='ready';verify.hidden=true;verify.onclick=null;cancelButton.hidden=true;cancelButton.onclick=null;codePanel.hidden=true;codeText.textContent='';closeButton.hidden=false;closeButton.focus();}
 }

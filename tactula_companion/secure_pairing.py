@@ -73,6 +73,32 @@ async def wait_subscription(session, ws, token, topic, record=None):
     raise RuntimeError('MQTT response subscription not ready')
 
 
+async def mqtt_ready():
+    """Verify the actual HA MQTT transport using an isolated, non-retained probe."""
+    import secrets
+    token = os.getenv('SUPERVISOR_TOKEN')
+    if not token:
+        return False
+    topic = 'tactula/companion/health/' + secrets.token_hex(16)
+    try:
+        async with asyncio.timeout(12):
+            async with ClientSession(timeout=ClientTimeout(total=8)) as session:
+                async with session.ws_connect('ws://supervisor/core/websocket', max_msg_size=65536) as ws:
+                    if (await ws.receive_json()).get('type') != 'auth_required':
+                        return False
+                    await ws.send_json({'type':'auth','access_token':token})
+                    if (await ws.receive_json()).get('type') != 'auth_ok':
+                        return False
+                    await ws.send_json({'id':1,'type':'mqtt/subscribe','topic':topic})
+                    reply = await ws.receive_json()
+                    if reply.get('id') != 1 or not reply.get('success'):
+                        return False
+                    await wait_subscription(session, ws, token, topic)
+                    return True
+    except Exception:
+        return False
+
+
 async def secure_request(device, request, record, prepare, finalize, rollback):
     """Commit only after a verified acceptance and device storage acknowledgement.
 
