@@ -1,5 +1,5 @@
 name: Tactula Companion
-version: "0.8.9"
+version: "0.8.10"
 slug: tactula_companion
 description: Local companion service for Tactula touchscreen dashboards
 url: https://github.com/MrSleeps/Tactula-Home-Assistant-Companion-App
@@ -24,7 +24,7 @@ ports:
   9274/tcp: 9274
   9275/tcp: null
 ports_description:
-  9274/tcp: Authenticated local wallpaper and sound catalogue API
+  9274/tcp: Authenticated local wallpaper, sound catalogue and voice cue API
   9275/tcp: Optional TLS legacy device API
 options:
   wallpaper_delivery: true

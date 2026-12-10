@@ -131,6 +131,26 @@ def install(app, data, db, assigned, media_root=None):
                   'sounds': catalog[start:start+12]}
         return signed(json.dumps(result, separators=(',', ':')).encode(), key, nonce, request.path, 'application/json')
 
+    async def voice_sound(request):
+        device, _, _, key, nonce = authenticate(request, require_geometry=False)
+        from sounds import voice_sound_pcm
+        from pathlib import Path
+        import subprocess
+        try:
+            async with slots:
+                raw = await asyncio.to_thread(voice_sound_pcm, Path(media_root or '/media'), request.match_info['name'])
+        except FileNotFoundError:
+            raise web.HTTPNotFound()
+        except (ValueError, subprocess.SubprocessError):
+            raise web.HTTPUnprocessableEntity(text='Choose a supported sound of at most two seconds')
+        except OSError:
+            raise web.HTTPServiceUnavailable(text='Voice sound delivery unavailable')
+        current = db.execute("SELECT key FROM secure_keys WHERE id=? AND state='paired'", (device,)).fetchone()
+        if not current or current['key'] != key:
+            raise web.HTTPUnauthorized()
+        return signed(raw, key, nonce, request.path, 'application/octet-stream')
+
+    app.router.add_get(r'/api/v1/delivery/voice-sounds/{name:[a-z0-9_-]{1,48}-[0-9a-f]{16}\.(?:wav|mp3)}', voice_sound, allow_head=False)
     app.router.add_get(r'/api/v1/delivery/sounds/{page:[0-9]{1,2}}', sounds, allow_head=False)
     app.router.add_get('/api/v1/delivery/manifest', manifest, allow_head=False)
     app.router.add_get(r'/api/v1/delivery/manifest/{page:[0-9]{1,8}}', manifest, allow_head=False)
