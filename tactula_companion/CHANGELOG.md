@@ -1,3 +1,8 @@
+## 0.8.12
+
+- Separate Overview from Devices: live registered, online and offline counts, read-only device status, and quick access to shared content and diagnostics.
+- Keep pairing, renaming and unpairing on the dedicated Devices page; return to Devices after unpairing.
+
 ## 0.8.11
 
 - Recognise Waveshare ESP32-P4 7B devices separately from Guition P4 devices and initialise their correct 1024 × 600 display size.

@@ -1,4 +1,37 @@
 'use strict';
+const overviewList = document.getElementById('overview-devices');
+if (overviewList) {
+  let refreshingOverview = false, overviewSignature = null;
+  async function refreshOverview() {
+    if (refreshingOverview) return;
+    refreshingOverview = true;
+    try {
+      const response = await fetch('./api/v1/devices', {cache:'no-store'});
+      if (!response.ok) throw Error('Unable to retrieve devices');
+      const {devices} = await response.json();
+      const online = devices.filter(d => d.online).length;
+      document.getElementById('registered').textContent = devices.length;
+      document.getElementById('online').textContent = online;
+      document.getElementById('offline').textContent = devices.length - online;
+      const signature = JSON.stringify(devices.map(({name,model,online})=>({name,model,online})));
+      if (signature === overviewSignature) return;
+      const items = devices.map(d => {
+        const item = document.createElement('li'); item.className = 'device-row';
+        const info = document.createElement('div'); info.className = 'device-info';
+        const name = document.createElement('strong'); name.className = 'device-name'; name.textContent = d.name;
+        const model = document.createElement('span'); model.className = 'device-meta'; model.textContent = d.model;
+        const status = document.createElement('span'); status.className = 'device-state ' + (d.online ? 'is-online' : 'is-offline'); status.textContent = d.online ? 'Online' : 'Offline';
+        info.append(name, model); item.append(info, status); return item;
+      });
+      if (!items.length) { const item = document.createElement('li'); item.textContent = 'No devices registered.'; items.push(item); }
+      overviewList.replaceChildren(...items);
+      overviewSignature = signature;
+    } catch (error) { console.warn('Overview device refresh failed'); }
+    finally { refreshingOverview = false; }
+  }
+  refreshOverview();
+  setInterval(refreshOverview, 5000);
+} else {
 const form = document.getElementById('pair-form');
 const dialog = document.getElementById('pair-dialog');
 const token = document.getElementById('pair-token');
@@ -183,4 +216,6 @@ async function sendConfirm(id, button, secure=false, name=id) {
     }
     update('Request timed out.');
   } catch(e){update(e.message);} finally{confirming=false;button.disabled=document.getElementById('mqtt-pairing-status').dataset.state!=='ready';verify.hidden=true;verify.onclick=null;cancelButton.hidden=true;cancelButton.onclick=null;codePanel.hidden=true;codeText.textContent='';closeButton.hidden=false;closeButton.focus();}
+}
+
 }
