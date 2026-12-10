@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from ui import chrome
 from aiohttp import web
-from ha_discovery import discover
+from ha_discovery import discover, default_display_size
 from sources import install as install_sources
 from media_folders import install as install_media
 from sounds import install as install_sounds
@@ -22,7 +22,7 @@ from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
 from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery, mqtt_ready
 
-VERSION = '0.8.9'
+VERSION = '0.8.11'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
@@ -302,7 +302,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
                 db.execute('INSERT INTO secure_keys VALUES (?,?,?)',(device_id,key,'pending'))
         def finalize():
             model = str(device.get('model',''))
-            width,height = (1280,800) if 'jc8012p4a1c' in model.lower() else (320,480)
+            width,height = default_display_size(model)
             with db:
                 db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(device_id,str(device.get('name',device_id)),model,str(device.get('firmware','Unknown')),width,height,'',time.time(),'mqtt-only'))
                 db.execute('UPDATE secure_keys SET state=? WHERE id=?',('paired',device_id))
@@ -354,6 +354,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         return web.json_response({'devices':rows()})
 
     async def monitor(app):
+        next_registry_refresh = 0.0
         while True:
             try:
                 active = {v['device_id'] for v in confirmations.values() if v['status'] in ('pending','compare','saving')}
@@ -362,8 +363,14 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
                     geometry, runtime = {}, {}
                     alive = await check_devices(keys, geometry, runtime)
                     pending = {r['id'] for r in db.execute("SELECT id FROM secure_keys WHERE state='pending'")}
-                    registry = await discover() if alive & pending else {'devices':[]}
-                    registry = {d['id']:d for d in registry['devices']}
+                    # Refresh model metadata for existing authenticated devices too.
+                    # Pending pairing recovery still queries the registry immediately.
+                    registry = {}
+                    if alive and (alive & pending or time.monotonic() >= next_registry_refresh):
+                        records = await discover()
+                        next_registry_refresh = time.monotonic() + 60
+                        if records['status'] == 'ok':
+                            registry = {d['id']:d for d in records['devices']}
                     with db:
                         for device_id in alive:
                             # Do not resurrect a revoked or replaced key after an await.
@@ -371,9 +378,11 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
                             if not row or not secrets.compare_digest(row['key'],keys[device_id]): continue
                             if row['state']=='pending' and device_id in registry:
                                 d=registry[device_id]; model=str(d['model'])
-                                width,height=(1280,800) if 'jc8012p4a1c' in model.lower() else (320,480)
+                                width,height=default_display_size(model)
                                 db.execute('INSERT OR IGNORE INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(device_id,str(d['name']),model,str(d['firmware']),width,height,'',0,'mqtt-only'))
                                 db.execute("UPDATE secure_keys SET state='paired' WHERE id=?",(device_id,))
+                            if device_id in registry:
+                                db.execute('UPDATE devices SET model=? WHERE id=? AND model<>?',(registry[device_id]['model'],device_id,registry[device_id]['model']))
                             db.execute('UPDATE devices SET last_seen=? WHERE id=?',(time.time(),device_id))
                             if device_id in runtime:
                                 info = runtime[device_id]

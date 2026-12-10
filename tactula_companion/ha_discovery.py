@@ -4,13 +4,25 @@ import os
 from aiohttp import ClientSession, ClientTimeout
 
 
+# Canonical MQTT model strings and unrotated panel dimensions.
+MODEL_DISPLAY_SIZES = {
+    'tactula jc3248w535': (320, 480),
+    'tactula jc8012p4a1c': (1280, 800),
+    'tactula waveshare esp32-p4 7b': (1024, 600),
+}
+
+
+def default_display_size(model):
+    return MODEL_DISPLAY_SIZES.get(model.lower(), (320, 480))
+
+
 def select_devices(records):
     result = []
     for device in records:
         if not isinstance(device, dict):
             continue
         model = str(device.get('model') or '')
-        if model.lower() not in ('tactula jc8012p4a1c', 'tactula jc3248w535'):
+        if model.lower() not in MODEL_DISPLAY_SIZES:
             continue
         identifiers = device.get('identifiers') or []
         ids = [i[1] for i in identifiers if isinstance(i, (list, tuple)) and len(i) == 2 and i[0] == 'mqtt' and isinstance(i[1], str) and i[1].startswith('touchdeck_')]

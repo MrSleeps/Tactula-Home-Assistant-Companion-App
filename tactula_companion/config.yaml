@@ -1,5 +1,5 @@
 name: Tactula Companion
-version: "0.8.10"
+version: "0.8.11"
 slug: tactula_companion
 description: Local companion service for Tactula touchscreen dashboards
 url: https://github.com/MrSleeps/Tactula-Home-Assistant-Companion-App
