@@ -44,6 +44,14 @@ nav a[aria-current=page]{background:#29274c;color:#ddd7ff}.wallpaper-grid{displa
 .storage-settings { margin: 1rem 0; padding: 1rem; border: 1px solid #303a53; border-radius: 10px; }
 .storage-settings h3 { margin-top: 0; }
 .storage-settings progress { width: 100%; height: 12px; accent-color: #8a78ec; }
+.storage-settings .storage-summary { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; margin: .5rem 0; font-variant-numeric: tabular-nums; }
+.storage-settings #storage-used { font-size: 1.5rem; color: #f0f3ff; }
+.storage-settings #storage-percent { color: #d8ceff; }
+.storage-settings #storage-remaining { color: #c4d4eb; font-weight: 600; }
+.storage-settings .storage-disk { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; border-top: 1px solid #303a53; border-bottom: 1px solid #303a53; padding: .85rem 0; margin: .85rem 0; }
+.storage-settings .storage-disk p { margin: .25rem 0 0; }
+.storage-settings #storage-free { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.storage-settings #storage-disk-warning { color: #ffd393; }
 .storage-settings form { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
 .storage-settings input { max-width: 130px; padding: .6rem; border: 1px solid #526780; border-radius: 6px; background: #15202e; color: #fff; }
 

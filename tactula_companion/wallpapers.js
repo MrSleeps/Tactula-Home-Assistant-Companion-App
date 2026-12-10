@@ -9,12 +9,23 @@ const progress = document.getElementById('upload-progress');
 const button = document.getElementById('upload-submit');
 const clear = document.getElementById('clear-selection');
 let entries = [], busy = false;
+function formatStorageBytes(size){
+  for(const [unit,scale,precision] of [['TiB',1024**4,2],['GiB',1024**3,2],['MiB',1024**2,1],['KiB',1024,1]]){
+    if(size>=scale)return `${(size/scale).toFixed(precision)} ${unit}`;
+  }
+  return `${size} B`;
+}
 function showStorage(s){
-  document.getElementById('storage-usage').textContent=`${(s.used_bytes/1048576).toFixed(1)} MiB used of ${s.limit_mib} MiB`;
-  document.getElementById('storage-meter').max=s.limit_mib*1048576;
-  document.getElementById('storage-meter').value=s.used_bytes;
-  document.getElementById('storage-free').textContent=`${Math.floor(s.free_bytes/1048576)} MiB free on disk`;
-  document.getElementById('storage-limit-label').textContent=`${s.limit_mib} MiB total storage.`;
+  const limit=s.limit_mib*1048576, used=s.used_bytes, remaining=Math.max(0,limit-used), over=Math.max(0,used-limit);
+  document.getElementById('storage-used').textContent=formatStorageBytes(used);
+  document.getElementById('storage-usage').textContent=`of ${formatStorageBytes(limit)} used`;
+  document.getElementById('storage-percent').textContent=`${(used/limit*100).toFixed(1)}%`;
+  document.getElementById('storage-meter').max=limit;
+  document.getElementById('storage-meter').value=Math.min(used,limit);
+  document.getElementById('storage-remaining').textContent=`${formatStorageBytes(remaining)} available${over?' · '+formatStorageBytes(over)+' over limit':''}`;
+  document.getElementById('storage-free').textContent=`${formatStorageBytes(s.free_bytes)} free`;
+  document.getElementById('storage-disk-warning').hidden=s.free_bytes>=remaining;
+  document.getElementById('storage-limit-label').textContent=`${formatStorageBytes(limit)} total storage.`;
 }
 async function refreshStorage(){try{const r=await fetch('./api/v1/wallpapers/storage',{cache:'no-store'});if(r.ok)showStorage(await r.json())}catch(e){}}
 

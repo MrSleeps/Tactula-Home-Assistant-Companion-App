@@ -2,6 +2,7 @@
 
 - Separate Overview from Devices: live registered, online and offline counts, read-only device status, and quick access to shared content and diagnostics.
 - Keep pairing, renaming and unpairing on the dedicated Devices page; return to Devices after unpairing.
+- Clarify wallpaper storage with adaptive size units, quota percentage and remaining allowance, separate filesystem free space and over-limit warnings.
 
 ## 0.8.11
 
