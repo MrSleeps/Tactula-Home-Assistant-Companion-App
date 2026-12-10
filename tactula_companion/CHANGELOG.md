@@ -1,3 +1,8 @@
+## 0.8.11
+
+- Recognise Waveshare ESP32-P4 7B devices separately from Guition P4 devices and initialise their correct 1024 × 600 display size.
+- Refresh model metadata for existing securely paired online devices without changing their names, keys or gallery assignments.
+
 ## 0.8.10
 
 - Deliver short shared WAV/MP3 voice cues to paired Tactula devices as signed 16 kHz mono PCM for local playback.
