@@ -126,6 +126,7 @@ The following hardware is supported by Tactula:
 | --- | --- | --- |
 | Guition JC3248W535 | ESP32-S3 | 320 x 480 |
 | Guition JC8012P4A1C | ESP32-P4 | 1280 x 800 |
+| Waveshare ESP32-P4 7B | ESP32-P4 | 1024 x 600 |
 
 Both Standard and Bambu firmware variants can use Companion where available.
 

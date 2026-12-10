@@ -159,7 +159,7 @@ class WallpaperTests(AioHTTPTestCase):
         targets=await (await self.client.get('/api/v1/wallpapers/targets')).json()
         self.assertEqual(len(targets),4)
         self.assertEqual(set(targets), {"landscape","portrait","device-touchdeck_test--p4","device-touchdeck_test--p4p"})
-        for orientation, variants in [('landscape', [('p4',(1280,800)),('s3l',(480,320))]), ('portrait', [('p4p',(800,1280)),('s3',(320,480))])]:
+        for orientation, variants in [('landscape', [('p4',(1280,800)),('s3l',(480,320)),('7b',(1024,600))]), ('portrait', [('p4p',(800,1280)),('s3',(320,480)),('7bp',(600,1024))])]:
             r=await self.client.post(f'/api/v1/wallpapers/{ident}/crop',json=dict(target=orientation,zoom=1.5,x=.2,y=.8),headers={'X-CSRF-Token':csrf});self.assertEqual(r.status,200)
             for variant,size in variants:
                 r=await self.client.get(f'/wallpapers/{ident}/{variant}.jpg');self.assertEqual(r.status,200)
@@ -169,6 +169,40 @@ class WallpaperTests(AioHTTPTestCase):
             r=await self.client.get(f'/wallpapers/{ident}/{target}.jpg');self.assertEqual(r.status,200)
             with Image.open(io.BytesIO(await r.read())) as im:self.assertEqual(im.size,size)
         r=await self.client.post(f'/api/v1/wallpapers/{ident}/crop',json=dict(target='device-unknown--p4',zoom=1,x=.5,y=.5),headers={'X-CSRF-Token':csrf});self.assertEqual(r.status,400)
+
+    async def test_waveshare_crop_targets(self):
+        import sqlite3
+        page = await (await self.client.get('/wallpapers')).text()
+        csrf = re.search(r'data-csrf="([^"]+)"',page)[1]
+        headers = {'X-CSRF-Token':csrf,'Content-Type':'application/octet-stream'}
+        buf = io.BytesIO()
+        Image.new('RGB',(120,90),'red').save(buf,format='PNG')
+        r = await self.client.post('/api/v1/wallpapers',data=buf.getvalue(),headers=headers)
+        self.assertEqual(r.status,201)
+        ident = (await r.json())['id']
+        device = 'touchdeck_7b1234'
+        with sqlite3.connect(Path(self.tmp.name)/'devices.sqlite3') as db:
+            db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',
+                       (device,'Waveshare','Tactula Waveshare ESP32-P4 7B','test',1024,600,'',0,'mqtt-only'))
+        targets = await (await self.client.get('/api/v1/wallpapers/targets')).json()
+        for fmt, size, orientation in [('7b',(1024,600),'landscape'),('7bp',(600,1024),'portrait')]:
+            target = f'device-{device}--{fmt}'
+            self.assertEqual((targets[target]['width'],targets[target]['height']),size)
+            self.assertEqual(targets[target]['fallback'],orientation)
+            self.assertFalse(targets[target]['reported'])
+            r = await self.client.post(f'/api/v1/wallpapers/{ident}/crop',
+                                       json=dict(target=target,zoom=2,x=.2,y=.8),headers={'X-CSRF-Token':csrf})
+            self.assertEqual(r.status,200)
+            r = await self.client.get(f'/wallpapers/{ident}/{target}.jpg')
+            self.assertEqual(r.status,200)
+            with Image.open(io.BytesIO(await r.read())) as im:
+                self.assertEqual(im.size,size)
+        with sqlite3.connect(Path(self.tmp.name)/'devices.sqlite3') as db:
+            db.execute('UPDATE devices SET width=600,height=1024 WHERE id=?',(device,))
+            db.execute('INSERT INTO display_geometry VALUES (?,?)',(device,1))
+        targets = await (await self.client.get('/api/v1/wallpapers/targets')).json()
+        self.assertNotIn(f'device-{device}--7b',targets)
+        self.assertTrue(targets[f'device-{device}--7bp']['reported'])
 
     async def test_high_resolution_jpeg(self):
         from wallpapers import load_rgb

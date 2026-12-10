@@ -49,12 +49,49 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await client.get(jpg,headers=headers(manifest))).status,401)
                 r=await client.get(jpg,headers=headers(jpg)); self.assertEqual(r.status,200)
                 self.assertEqual(Image.open(io.BytesIO(await r.read())).size,(1280,800))
+                # Existing images need no pre-generated Waveshare variants.
+                for width,height in [(1024,600),(600,1024)]:
+                    with sqlite3.connect(data+'/devices.sqlite3') as db:
+                        db.execute('UPDATE devices SET width=?,height=? WHERE id=?',(width,height,ident))
+                    doc = await client.get(manifest,headers=headers(manifest))
+                    self.assertEqual(doc.status,200)
+                    info = await doc.json()
+                    self.assertEqual((info['width'],info['height']),(width,height))
+                    r = await client.get(jpg,headers=headers(jpg))
+                    self.assertEqual(r.status,200)
+                    raw = await r.read()
+                    self.assertLessEqual(len(raw),200*1024)
+                    with Image.open(io.BytesIO(raw)) as im:
+                        self.assertEqual(im.size,(width,height))
+                with sqlite3.connect(data+'/devices.sqlite3') as db:
+                    db.execute('UPDATE devices SET width=1280,height=800 WHERE id=?',(ident,))
                 before=await (await client.get(manifest+'/0',headers=headers(manifest+'/0'))).json()
                 result=await client.post(f'/api/v1/wallpapers/{image}/crop',json=dict(target='landscape',zoom=2,x=.3,y=.5),headers={'X-CSRF-Token':csrf})
                 self.assertEqual(result.status,200)
                 after=await (await client.get(manifest+'/0',headers=headers(manifest+'/0'))).json()
                 self.assertNotEqual(before['generation'],after['generation'])
                 self.assertNotEqual(before['images'][0]['revision'],after['images'][0]['revision'])
+                # A pre-upgrade shared crop has metadata but no 7B derivative.
+                from pathlib import Path
+                variant = Path(data)/'wallpapers'/image/'7b.jpg'
+                variant.unlink()
+                with sqlite3.connect(data+'/devices.sqlite3') as db:
+                    db.execute('UPDATE devices SET width=1024,height=600 WHERE id=?',(ident,))
+                r = await client.get(jpg,headers=headers(jpg))
+                self.assertEqual(r.status,200)
+                with Image.open(io.BytesIO(await r.read())) as im:
+                    self.assertEqual(im.size,(1024,600))
+                # A device-specific crop must take precedence over the shared crop.
+                target = f'device-{ident}--7b'
+                result = await client.post(f'/api/v1/wallpapers/{image}/crop',
+                                           json=dict(target=target,zoom=1,x=.1,y=.9),headers={'X-CSRF-Token':csrf})
+                self.assertEqual(result.status,200)
+                r = await client.get(jpg,headers=headers(jpg))
+                self.assertEqual(r.status,200)
+                self.assertEqual(await r.read(),(variant.parent/(target+'.jpg')).read_bytes())
+                with sqlite3.connect(data+'/devices.sqlite3') as db:
+                    db.execute('UPDATE devices SET width=1280,height=800 WHERE id=?',(ident,))
+                after=await (await client.get(manifest+'/0',headers=headers(manifest+'/0'))).json()
                 await client.post(f'/galleries/{gid}/save',data={'csrf':csrf,'name':'Bedroom','devices':ident,'images':image,'usage':'2'},allow_redirects=False)
                 changed=await (await client.get(manifest+'/0',headers=headers(manifest+'/0'))).json()
                 self.assertNotEqual(after['generation'],changed['generation'])

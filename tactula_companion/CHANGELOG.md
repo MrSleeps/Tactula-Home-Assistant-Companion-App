@@ -1,5 +1,7 @@
 ## 0.8.12
 
+- Support native Waveshare ESP32-P4 7B wallpaper and photo frame delivery in landscape (1024 × 600) and portrait (600 × 1024), including shared crops, device overrides and existing galleries without re-uploading images.
+
 - Separate Overview from Devices: live registered, online and offline counts, read-only device status, and quick access to shared content and diagnostics.
 - Keep pairing, renaming and unpairing on the dedicated Devices page; return to Devices after unpairing.
 - Clarify wallpaper storage with adaptive size units, quota percentage and remaining allowance, separate filesystem free space and over-limit warnings.
