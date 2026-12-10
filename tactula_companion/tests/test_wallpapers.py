@@ -5,6 +5,7 @@ from pathlib import Path
 from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 from PIL import Image
 from app import create_app
+from wallpapers import format_storage_bytes, MIB
 
 class WallpaperTests(AioHTTPTestCase):
     async def get_application(self):
@@ -60,6 +61,32 @@ class WallpaperTests(AioHTTPTestCase):
         self.assertEqual(response.status,303)
         self.assertEqual((await self.client.get(f'/wallpapers/{ident}/p4.jpg')).status,404)
         self.assertFalse((Path(self.tmp.name)/'wallpapers'/ident).exists())
+
+    async def test_storage_display(self):
+        page = await (await self.client.get('/wallpapers')).text()
+        self.assertIn('id="storage-used">0 B', page)
+        self.assertIn('id="storage-usage">of 2.00 GiB used', page)
+        self.assertIn('id="storage-percent">0.0%', page)
+        self.assertIn('id="storage-remaining">2.00 GiB available', page)
+        self.assertIn('Physical disk space', page)
+        self.assertIn('id="storage-free">', page)
+        self.assertEqual(format_storage_bytes(round(1195.7 * MIB)), '1.17 GiB')
+        self.assertEqual(format_storage_bytes(round(804.3 * MIB)), '804.3 MiB')
+        self.assertEqual(format_storage_bytes(109601 * MIB), '107.03 GiB')
+        self.assertEqual(format_storage_bytes(1024), '1.0 KiB')
+        self.assertEqual(format_storage_bytes(MIB**2), '1.00 TiB')
+        async with TestClient(TestServer(create_app(True,self.tmp.name,wallpaper_storage_mib=64))) as other:
+            page = await (await other.get('/wallpapers')).text()
+            self.assertIn('id="storage-remaining">64.0 MiB available', page)
+            root = Path(self.tmp.name)/'wallpapers'
+            existing = root/('a'*32)
+            existing.mkdir()
+            (existing/'meta.json').write_text('{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"test","width":1280,"height":800}')
+            with (existing/'original').open('wb') as f:
+                f.truncate(65*MIB)
+            page = await (await other.get('/wallpapers')).text()
+            self.assertIn('id="storage-remaining">0 B available · 1.0 MiB over limit', page)
+            self.assertIn('id="storage-meter" max="67108864" value="67108864"', page)
 
     async def test_storage_quota(self):
         page = await (await self.client.get('/wallpapers')).text()
