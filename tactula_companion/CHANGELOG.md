@@ -1,3 +1,7 @@
+## 0.8.10
+
+- Deliver short shared WAV/MP3 voice cues to paired Tactula devices as signed 16 kHz mono PCM for local playback.
+
 ## 0.8.9
 
 - Fix a startup indentation error introduced in 0.8.8.

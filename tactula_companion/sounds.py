@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import stat
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 from aiohttp import web
@@ -91,6 +92,34 @@ def sound_catalog(root):
     return [{'name': display_name(name), 'format': Path(name).suffix[1:].upper(),
              'alias': sound_alias(name), 'url': 'media-source://media_source/local/' + FOLDER + '/' + name,
              'duration_ms': duration} for name, size, duration in sounds]
+
+
+def voice_sound_pcm(root, name):
+    """Decode a short content-addressed shared cue for local 16 kHz playback."""
+    if not NAME.fullmatch(name):
+        raise FileNotFoundError(name)
+    with sound_dir(root) as fd:
+        with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), 'rb') as stream:
+            st = os.fstat(stream.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_SOUND:
+                raise ValueError('Invalid sound file')
+            raw = stream.read(MAX_SOUND + 1)
+        duration = sound_duration_ms(fd, name)
+    if len(raw) > MAX_SOUND or hashlib.sha256(raw).hexdigest()[:16] != name.rsplit('-',1)[1].split('.')[0]:
+        raise ValueError('Sound changed')
+    if not 0 < duration <= 2000:
+        raise ValueError('Voice cues must be at most two seconds')
+    # Bound both decode duration and output. No file/URL access by the decoder.
+    result = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error',
+                             '-protocol_whitelist', 'pipe', '-i', 'pipe:0',
+                             '-t', '2.001', '-ac', '1', '-ar', '16000',
+                             '-f', 's16le', 'pipe:1'], input=raw,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            timeout=5, check=True)
+    pcm = result.stdout
+    if not pcm or len(pcm) % 2 or len(pcm) > 64000:
+        raise ValueError('Decoded sound exceeds two seconds')
+    return pcm
 
 
 def sound_name(filename, raw):

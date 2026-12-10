@@ -101,8 +101,40 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
                 raw=await response.read(); digest=hashlib.sha256(raw).hexdigest()
                 self.assertEqual(response.headers['X-Tactula-Digest'],digest)
                 self.assertEqual(response.headers['X-Tactula-Proof'],proof(key,f'gallery-response-v1:{h["X-Tactula-Nonce"]}:{path}:{digest}'))
-                self.assertEqual((await response.json())['sounds'],[{'name':'Bong','format':'WAV','url':'media-source://media_source/local/tactula-sounds/'+name,'duration_ms':100}])
+                self.assertEqual((await response.json())['sounds'],[{'name':'Bong','format':'WAV','alias':'bong.wav','url':'media-source://media_source/local/tactula-sounds/'+name,'duration_ms':100}])
                 self.assertEqual((await client.get(path,headers=h)).status,401)
                 with sqlite3.connect(data/'devices.sqlite3') as db:
                     db.execute('DELETE FROM secure_keys WHERE id=?',(ident,))
                 self.assertEqual((await client.get(path,headers=headers())).status,401)
+
+    async def test_voice_sound_delivery(self):
+        import wave
+        import shutil
+        from pathlib import Path
+        from sounds import save_sound
+        if not shutil.which('ffmpeg'):
+            self.skipTest('ffmpeg is required for voice cue decoding')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)/'data'
+            media = Path(tmp)/'media'; media.mkdir()
+            buf = io.BytesIO()
+            with wave.open(buf,'wb') as wav:
+                wav.setparams((1,2,8000,0,'NONE','not compressed'))
+                wav.writeframes(bytes(1600))
+            name,_ = save_sound(media,'Bell.wav',buf.getvalue())
+            async with TestClient(TestServer(create_app(True,data,media_root=media))) as client:
+                ident='touchdeck_123abc'; key=secrets.token_bytes(32)
+                with sqlite3.connect(data/'devices.sqlite3') as db:
+                    db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(ident,'P4','P4','test',1280,800,'',0,'mqtt-only'))
+                    db.execute('INSERT INTO secure_keys VALUES (?,?,?)',(ident,key,'paired'))
+                path='/api/v1/delivery/voice-sounds/'+name
+                stamp=str(int(time.time())); nonce=secrets.token_hex(16)
+                headers={'X-Tactula-Device':ident,'X-Tactula-Time':stamp,'X-Tactula-Nonce':nonce,'X-Tactula-Proof':proof(key,f'gallery-v1:{ident}:{stamp}:{nonce}:GET:{path}')}
+                self.assertEqual((await client.get(path)).status,401)
+                r=await client.get(path,headers=headers)
+                self.assertEqual(r.status,200)
+                raw=await r.read(); digest=hashlib.sha256(raw).hexdigest()
+                self.assertEqual(len(raw),3200)
+                self.assertEqual(r.headers['X-Tactula-Digest'],digest)
+                self.assertEqual(r.headers['X-Tactula-Proof'],proof(key,f'gallery-response-v1:{nonce}:{path}:{digest}'))
+                self.assertEqual((await client.get(path,headers=headers)).status,401)
