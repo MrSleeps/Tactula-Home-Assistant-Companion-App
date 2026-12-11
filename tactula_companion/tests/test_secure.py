@@ -55,7 +55,7 @@ class ExchangeTests(unittest.IsolatedAsyncioTestCase):
         import json
         import os
         from secure_pairing import secure_request
-        device,rid='touchdeck_abcdef','a'*32
+        device,rid='tactula_abcdef','a'*32
         queue=asyncio.Queue()
         queue.put_nowait({'type':'auth_required'})
         sent=[]
@@ -72,11 +72,12 @@ class ExchangeTests(unittest.IsolatedAsyncioTestCase):
                 elif body['type']=='mqtt/subscribe': queue.put_nowait({'id':1,'success':True})
         def reply(status,**fields):
             payload=dict(version=2,device_id=device,request_id=rid,status=status,**fields)
-            queue.put_nowait({'type':'event','id':1,'event':{'topic':'touchdeck/abcdef/companion/pair/response','payload':json.dumps(payload)}})
+            queue.put_nowait({'type':'event','id':1,'event':{'topic':'tactula/abcdef/companion/pair/response','payload':json.dumps(payload)}})
         class Session:
             def ws_connect(self,*a,**kw): return Context(Socket())
             def post(self,*a,**kw):
                 nonlocal server_key, readiness_checks
+                assert kw['json']['topic'].startswith('tactula/abcdef/companion/pair/')
                 body=json.loads(kw['json']['payload']);sent.append(body['mode'])
                 if body['mode']=='listener_ready':
                     readiness_checks+=1

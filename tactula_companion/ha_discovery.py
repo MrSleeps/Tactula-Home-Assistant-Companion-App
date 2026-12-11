@@ -25,7 +25,7 @@ def select_devices(records):
         if model.lower() not in MODEL_DISPLAY_SIZES:
             continue
         identifiers = device.get('identifiers') or []
-        ids = [i[1] for i in identifiers if isinstance(i, (list, tuple)) and len(i) == 2 and i[0] == 'mqtt' and isinstance(i[1], str) and i[1].startswith('touchdeck_')]
+        ids = [i[1] for i in identifiers if isinstance(i, (list, tuple)) and len(i) == 2 and i[0] == 'mqtt' and isinstance(i[1], str) and i[1].startswith(('touchdeck_', 'tactula_'))]
         if not ids or device.get('disabled_by'):
             continue
         result.append({'id': ids[0], 'name': device.get('name_by_user') or device.get('name') or ids[0], 'model': model, 'firmware': device.get('sw_version') or 'Unknown'})

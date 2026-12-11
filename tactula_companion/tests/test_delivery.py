@@ -16,7 +16,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as data:
             async with TestClient(TestServer(create_app(True,data))) as client:
                 csrf=re.search(r'name="csrf" value="([^"]+)"',await (await client.get('/')).text())[1]
-                ident='touchdeck_123abc'; key=secrets.token_bytes(32)
+                ident='tactula_123abc'; key=secrets.token_bytes(32)
                 with sqlite3.connect(data+'/devices.sqlite3') as db:
                     db.execute('INSERT INTO devices VALUES (?,?,?,?,?,?,?,?,?)',(ident,'P4','P4','test',1280,800,'',0,'mqtt-only'))
                     db.execute('INSERT INTO secure_keys VALUES (?,?,?)',(ident,key,'paired'))

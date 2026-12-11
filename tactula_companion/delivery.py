@@ -30,7 +30,7 @@ def install(app, data, db, assigned, media_root=None):
         nonce = request.headers.get('X-Tactula-Nonce', '')
         stamp = request.headers.get('X-Tactula-Time', '')
         signature = request.headers.get('X-Tactula-Proof', '')
-        if not (re.fullmatch(r'touchdeck_[0-9a-f]{6}', device) and re.fullmatch(r'[0-9a-f]{32}', nonce) and re.fullmatch(r'[0-9]{10}', stamp)):
+        if not (re.fullmatch(r'(?:touchdeck|tactula)_[0-9a-f]{6}', device) and re.fullmatch(r'[0-9a-f]{32}', nonce) and re.fullmatch(r'[0-9]{10}', stamp)):
             raise web.HTTPUnauthorized()
         now = time.time()
         if abs(now - int(stamp)) > 60:
