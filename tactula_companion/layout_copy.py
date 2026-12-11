@@ -3,7 +3,9 @@ import asyncio
 import copy
 import ipaddress
 import json
+import logging
 import re
+import secrets
 
 from aiohttp import BasicAuth, ClientError, ClientSession, ClientTimeout, FormData, web
 
@@ -128,10 +130,13 @@ class Portal:
         await self.request('/api/deck', method='POST', json=deck)
 
 
-async def transfer(source, target):
+async def transfer(source, target, progress=lambda message, current=0, total=0: None):
+    progress('Reading source layout')
     source_info = await source.get_json('/api/deck')
+    progress('Reading destination layout')
     target_info = await target.get_json('/api/deck')
     deck = layout_for(source_info, target_info)
+    progress('Checking extension compatibility')
     modules = module_keys(deck)
     if modules:
         registry = await target.get_json('/api/modules/widgets', missing=True)
@@ -139,6 +144,7 @@ async def transfer(source, target):
         missing = modules - available
         if missing:
             raise TransferError('Install/start the required extensions on the target first: ' + ', '.join(sorted(missing)))
+    progress('Listing custom PNG icons')
     src_mounted, src_files = await source.icons()
     dst_mounted, dst_files = await target.icons()
     if not src_mounted:
@@ -149,25 +155,30 @@ async def transfer(source, target):
         raise TransferError('PNG transfer exceeds 32 MiB; reduce the source icon library.')
     # Read all assets and any colliding destination files before the first write.
     icons, originals = {}, {}
-    for name, size in src_files.items():
+    for index, (name, size) in enumerate(src_files.items(), 1):
+        progress(f'Reading PNG {index} of {len(src_files)}: {name}', index - 1, len(src_files))
         icons[name] = await source.read_icon(name, size)
         originals[name] = await target.read_icon(name, dst_files[name]) if name in dst_files else None
     changed = []
     attempted_layout = False
     try:
-        for name, raw in icons.items():
+        for index, (name, raw) in enumerate(icons.items(), 1):
+            progress(f'Copying PNG {index} of {len(icons)}: {name}', index - 1, len(icons))
             if raw == originals[name]:
                 continue
             changed.append(name)
             await target.upload(name, raw)
             if await target.read_icon(name, len(raw)) != raw:
                 raise TransferError(f'Target PNG verification failed: {name}')
+        progress('Saving destination pages')
         attempted_layout = True
         await target.save(deck)
+        progress('Verifying destination pages')
         actual = await target.get_json('/api/deck')
         if actual.get('deck', {}).get('pages') != deck['pages']:
             raise TransferError('Target layout verification failed.')
-    except (TransferError, ClientError, asyncio.TimeoutError) as error:
+    except (Exception, asyncio.CancelledError) as error:
+        progress('Restoring previous destination layout and icons')
         failures = []
         if attempted_layout:
             try:
@@ -189,12 +200,38 @@ async def transfer(source, target):
 
 
 def install(app, authorize_form, rows, db):
-    lock = asyncio.Lock()
+    # One in-memory job at a time. Keep only the latest result; passwords are
+    # passed directly to the running coroutine and never stored in job status.
+    job = None
+    task = None
+
+    def public_status():
+        return dict(job) if job else {'state': 'idle'}
+
+    async def run(source_device, target_device, source_password, target_password):
+        def progress(message, current=0, total=0):
+            job.update(message=message, current=current, total=total)
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=30), trust_env=False) as session:
+                source = Portal(session, source_device, source_password)
+                target = Portal(session, target_device, target_password)
+                result = await transfer(source, target, progress)
+            job.update(state='done', result=result, message='Copy complete', current=0, total=0)
+        except TransferError as e:
+            job.update(state='failed', message=str(e), current=0, total=0)
+            logging.warning('Layout copy failed: %s', str(e))
+        except asyncio.CancelledError:
+            job.update(state='failed', message='Companion stopped during transfer. Check the destination layout before retrying.')
+            raise
+        except Exception:
+            job.update(state='failed', message='Unexpected transfer failure. Check the Companion log and destination before retrying.')
+            logging.exception('Unexpected layout copy failure')
 
     async def copy_layout(request):
+        nonlocal job, task
         form = await authorize_form(request)
-        if lock.locked():
-            raise web.HTTPConflict(text='Another layout copy is running.')
+        if task is not None and not task.done():
+            return web.json_response(public_status(), status=409)
         if form.get('confirm') != 'yes':
             raise web.HTTPBadRequest(text='Confirm replacement of destination pages.')
         source_id, target_id = str(form.get('source', '')), str(form.get('target', ''))
@@ -207,12 +244,24 @@ def install(app, authorize_form, rows, db):
         try:
             if device_address(devices[source_id]) == device_address(devices[target_id]):
                 raise TransferError('The devices report the same IP address.')
-            async with lock, ClientSession(timeout=ClientTimeout(total=30), trust_env=False) as session:
-                source = Portal(session, devices[source_id], str(form.get('source_password', '')))
-                target = Portal(session, devices[target_id], str(form.get('target_password', '')))
-                result = await transfer(source, target)
         except TransferError as e:
             raise web.HTTPBadRequest(text=str(e))
-        return web.json_response(result)
+        job = {'id': secrets.token_urlsafe(16), 'state': 'running', 'source': source_id,
+               'target': target_id, 'message': 'Starting layout copy', 'current': 0, 'total': 0}
+        task = asyncio.create_task(run(devices[source_id], devices[target_id],
+                                       str(form.get('source_password', '')), str(form.get('target_password', ''))))
+        return web.json_response(public_status(), status=202)
+
+    async def status(request):
+        return web.json_response(public_status())
+
+    async def stop(app):
+        if task is not None and not task.done():
+            # Allow rollback to finish on ordinary cancellation. Hard shutdown
+            # or power loss cannot guarantee recovery.
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     app.router.add_post('/api/v1/copy-layout', copy_layout)
+    app.router.add_get('/api/v1/copy-layout', status)
+    app.on_cleanup.append(stop)

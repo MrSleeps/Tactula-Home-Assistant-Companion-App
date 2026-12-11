@@ -153,3 +153,5 @@ section{padding:clamp(16px,2vw,24px)}
 #copy-layout-dialog .copy-actions{justify-content:flex-end;gap:10px;padding-top:4px}
 #copy-layout-dialog .copy-actions button{min-width:105px;min-height:42px}
 @media(max-width:540px){#copy-layout-dialog{padding:20px}#copy-layout-dialog .copy-device-fields,#copy-layout-dialog .copy-password-fields{grid-template-columns:minmax(0,1fr)}#copy-layout-dialog .copy-actions button{flex:1}}
+
+#copy-progress{width:100%;height:12px;accent-color:#8a78ec}
