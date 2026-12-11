@@ -1,3 +1,13 @@
+## 0.8.14
+
+- Support the new `tactula_` device identifiers and `tactula/` MQTT topics for discovery, secure pairing, heartbeat monitoring and authenticated wallpaper and sound delivery.
+- Retain support for legacy device identifiers and MQTT topics during the firmware rollout.
+- Add regression coverage for the new identifiers and topics.
+
+### Upgrade instructions
+
+Update Companion before installing firmware with the renamed device identifiers. After upgrading a device, remove its old Companion entry, pair it again using the new identity, reassign its galleries and Home Assistant area, and check automations, scripts and dashboards that reference the old device. Device-specific wallpaper crops may need recreating. Existing wallpaper and sound libraries remain intact. Older firmware continues to work.
+
 ## 0.8.13
 
 - Support native Waveshare ESP32-P4 7B wallpaper and photo frame delivery in landscape (1024 × 600) and portrait (600 × 1024), including shared crops, device overrides and existing galleries without re-uploading images.
