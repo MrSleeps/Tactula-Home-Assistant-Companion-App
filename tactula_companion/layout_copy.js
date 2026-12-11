@@ -7,12 +7,18 @@ if (copyDialog) {
   const status = document.getElementById('copy-status');
   const submit = document.getElementById('copy-submit');
   const cancel = document.getElementById('copy-cancel');
+  const confirm = form.querySelector('input[name=confirm]');
+  const auth = document.getElementById('copy-auth');
   let busy = false;
-  function update() { submit.disabled = busy || !source.value || !target.value || source.value === target.value; }
-  source.onchange = target.onchange = update;
+  function update() {
+    for (const option of target.options) option.disabled = !!option.value && option.value === source.value;
+    if (source.value && source.value === target.value) target.value = '';
+    submit.disabled = busy || !source.value || !target.value || !confirm.checked;
+  }
+  source.onchange = target.onchange = confirm.onchange = update;
   window.openLayoutCopy = async function(d) {
     if (busy) return;
-    form.reset(); status.textContent = 'Loading devices…'; copyDialog.showModal();
+    form.reset(); auth.open = false; status.textContent = 'Loading devices…'; copyDialog.showModal();
     submit.disabled = true;
     try {
       const r = await fetch('./api/v1/devices', {cache:'no-store'});
@@ -31,7 +37,7 @@ if (copyDialog) {
   copyDialog.addEventListener('cancel', e => { if (busy) e.preventDefault(); });
   form.onsubmit = async e => {
     e.preventDefault();
-    if (busy || source.value === target.value || !target.value) return;
+    if (busy || !source.value || source.value === target.value || !target.value || !confirm.checked) return;
     busy = true; update(); cancel.disabled = true;
     status.textContent = 'Copying pages and custom PNG icons. Keep both devices online…';
     const data = new URLSearchParams(new FormData(form));
@@ -41,7 +47,7 @@ if (copyDialog) {
       if (!r.ok) throw Error(await r.text());
       const result = await r.json();
       status.textContent = 'Copied '+result.pages+' pages, '+result.tiles+' tiles and '+result.icons+' PNG icons ('+result.uploaded+' uploaded).';
-    } catch (e) { status.textContent = e.message; }
+    } catch (e) { status.textContent = e.message; if (/password/i.test(e.message)) auth.open = true; }
     finally {
       busy = false; cancel.disabled = false;
       form.querySelectorAll('input[type=password]').forEach(x=>x.value='');

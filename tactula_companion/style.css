@@ -126,3 +126,30 @@ section{padding:clamp(16px,2vw,24px)}
 .registered-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.registered-actions form{margin:0}.registered-actions button{white-space:nowrap}.device-state{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px}.device-state::before{content:'';width:8px;height:8px;border-radius:50%;background:#8191a6}.device-state.is-online::before{background:#86cba3}#devices th:nth-child(4),#devices td:nth-child(4),#devices td:nth-child(5){white-space:nowrap}#rename-form label{display:grid;gap:8px}#rename-name{width:100%}
 
 #mqtt-pairing-status{padding:10px 12px;border-radius:8px;border:1px solid #303a53}#mqtt-pairing-status[data-state=unavailable]{color:#ffd0a6;border-color:#a76838;background:#33251c}#mqtt-pairing-status[data-state=ready]{color:#91d5a9}
+
+/* Layout transfer: dedicated modal, with no inline label wrapping. */
+#copy-layout-dialog{width:min(640px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 32px);margin:auto;padding:28px;overflow:auto;box-shadow:0 24px 80px #0008}
+#copy-layout-dialog::backdrop{background:#080e18bb}
+#copy-layout-dialog h2{font-size:23px;margin:0 0 6px}
+#copy-layout-dialog .copy-intro{font-size:14px;margin:0 0 20px}
+#copy-layout-form{display:grid;gap:18px}
+#copy-layout-dialog .copy-device-fields,#copy-layout-dialog .copy-password-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+#copy-layout-dialog .copy-field{display:grid;gap:8px;min-width:0;font-size:14px;font-weight:600}
+#copy-layout-dialog .copy-field select,#copy-layout-dialog .copy-field input{display:block;width:100%;min-width:0;font-size:14px;font-weight:400}
+#copy-layout-dialog .copy-summary{padding:14px 16px;border:1px solid #303a53;border-radius:10px;background:#141c2d;font-size:14px}
+#copy-layout-dialog .copy-summary p{font-size:14px;margin:6px 0 0}
+#copy-layout-dialog details{border-top:1px solid #303a53;border-bottom:1px solid #303a53;padding:12px 0;font-size:14px}
+#copy-layout-dialog summary{cursor:pointer;font-weight:600}
+#copy-layout-dialog .copy-optional{font-weight:400;color:#aebed1}
+#copy-layout-dialog .copy-password-fields{margin-top:14px}
+#copy-layout-dialog details p{font-size:13px;margin:10px 0 0}
+#copy-layout-dialog .copy-confirm{display:flex;align-items:flex-start;gap:10px;border:1px solid #836343;background:#30281f;border-radius:10px;padding:14px;cursor:pointer;font-size:14px}
+#copy-layout-dialog .copy-confirm input{margin:3px 0 0}
+#copy-layout-dialog .copy-confirm>span{display:grid;gap:5px;min-width:0}
+#copy-layout-dialog .copy-confirm strong{color:#f9d3a2}
+#copy-layout-dialog .copy-confirm span span{color:#d8c4ad;font-size:13px;line-height:1.5}
+#copy-status{margin:0;overflow-wrap:anywhere;font-size:14px}
+#copy-status:empty{display:none}
+#copy-layout-dialog .copy-actions{justify-content:flex-end;gap:10px;padding-top:4px}
+#copy-layout-dialog .copy-actions button{min-width:105px;min-height:42px}
+@media(max-width:540px){#copy-layout-dialog{padding:20px}#copy-layout-dialog .copy-device-fields,#copy-layout-dialog .copy-password-fields{grid-template-columns:minmax(0,1fr)}#copy-layout-dialog .copy-actions button{flex:1}}
