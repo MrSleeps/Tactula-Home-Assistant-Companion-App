@@ -51,3 +51,61 @@ class LayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(t.save.await_args_list[-1].args,(old['deck'],))
         t.delete.assert_awaited_once_with('test_off.png')
         self.assertEqual(t.upload.await_args_list[-1].args,('test_on.png',b't'*40))
+
+    async def test_reports_progress(self):
+        s,t,old,new=self.portals()
+        messages=[]
+        await transfer(s,t,lambda message,current=0,total=0:messages.append((message,current,total)))
+        self.assertEqual(messages[0][0],'Reading source layout')
+        self.assertTrue(any('Copying PNG 2 of 2' in m[0] for m in messages))
+        self.assertEqual(messages[-1][0],'Verifying destination pages')
+
+
+class JobTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_returns_before_copy_and_rejects_duplicate(self):
+        import asyncio
+        import sqlite3
+        from aiohttp import web
+        from aiohttp.test_utils import TestClient, TestServer
+        from unittest.mock import patch
+        from layout_copy import install
+        db=sqlite3.connect(':memory:')
+        db.row_factory=sqlite3.Row
+        db.execute('CREATE TABLE secure_keys (id TEXT, state TEXT)')
+        db.executemany('INSERT INTO secure_keys VALUES (?,?)',[('a','paired'),('b','paired')])
+        devices=[dict(id='a',name='source',ip='192.168.1.10',online=True),
+                 dict(id='b',name='target',ip='192.168.1.11',online=True)]
+        async def authorize(request):
+            return await request.post()
+        app=web.Application()
+        install(app,authorize,lambda:devices,db)
+        started=asyncio.Event()
+        release=asyncio.Event()
+        async def fake_transfer(source,target,progress):
+            progress('Reading icons',1,3)
+            started.set()
+            await release.wait()
+            return dict(pages=2,tiles=5,icons=3,uploaded=3)
+        try:
+            with patch('layout_copy.transfer',side_effect=fake_transfer):
+                async with TestClient(TestServer(app)) as client:
+                    payload=dict(source='a',target='b',confirm='yes',source_password='secret')
+                    r=await client.post('/api/v1/copy-layout',data=payload)
+                    self.assertEqual(r.status,202)
+                    job=await r.json()
+                    self.assertNotIn('secret',str(job))
+                    await asyncio.wait_for(started.wait(),1)
+                    r=await client.get('/api/v1/copy-layout')
+                    self.assertEqual((await r.json())['message'],'Reading icons')
+                    r=await client.post('/api/v1/copy-layout',data=payload)
+                    self.assertEqual(r.status,409)
+                    self.assertEqual((await r.json())['id'],job['id'])
+                    release.set()
+                    for _ in range(50):
+                        result=await (await client.get('/api/v1/copy-layout')).json()
+                        if result['state']=='done':break
+                        await asyncio.sleep(.01)
+                    self.assertEqual(result['state'],'done')
+                    self.assertEqual(result['result']['icons'],3)
+        finally:
+            db.close()
