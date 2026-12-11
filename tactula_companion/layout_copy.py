@@ -56,6 +56,60 @@ def layout_for(source, target):
     return result
 
 
+def migrate_legacy_widgets(deck, target):
+    """Mirror known native firmware migrations using capability flags."""
+    for page in deck['pages']:
+        for tile in page.get('tiles', []):
+            kind, entity = tile.get('type'), tile.get('entity')
+            if kind == 'ha-media' and target.get('legacy_media') is False:
+                if not isinstance(entity, str) or not entity.startswith('media_player.') or not 13 < len(entity.encode('utf-8')) <= 63:
+                    raise TransferError('Legacy media widget needs a valid media_player entity before copying.')
+                tile.update(type='module', moduleWidget='module:media-player:player', moduleSelection=entity)
+                remove = ('entity', 'statusEntity', 'mediaRemote', 'tap', 'hold')
+            elif kind == 'climate' and target.get('legacy_climate') is False:
+                if not isinstance(entity, str) or not entity.startswith('climate.') or not 8 < len(entity.encode('utf-8')) <= 63:
+                    raise TransferError('Legacy climate widget needs a valid climate entity before copying.')
+                tile.update(type='module', moduleWidget='module:climate:thermostat', moduleSelection=entity)
+                options = tile.setdefault('moduleOptions', {})
+                options['appearance'] = 'dial' if tile.get('climateLayout') == 'circular' else 'buttons'
+                colour = tile.get('color')
+                if isinstance(colour, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', colour):
+                    options['accent'] = colour
+                remove = ('entity', 'statusEntity', 'climateLayout', 'tap', 'hold')
+            else:
+                continue
+            for key in remove:
+                tile.pop(key, None)
+
+
+def check_legacy_bambu(deck, target):
+    # The firmware retains old printer pages in JSON even when they cannot
+    # render on a non-Bambu build. Do not report a successful invisible copy.
+    if target.get('bambu_available') is not False:
+        return
+    for page in deck['pages']:
+        if (page.get('id') in ('office_printer', 'office_ams') or page.get('printer')
+                or any(t.get('type') in ('bambu', 'printer') for t in page.get('tiles', []))):
+            raise TransferError('Source contains legacy Bambu pages or tiles that this target cannot render. Convert them to native Bambu widgets on the source before copying.')
+
+
+def difference_path(expected, actual, path='pages'):
+    """Report where verification differs without logging config/credential values."""
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for key in sorted(expected.keys() | actual.keys()):
+            if key not in expected or key not in actual:
+                return f'{path}.{key}'
+            if expected[key] != actual[key]:
+                return difference_path(expected[key], actual[key], f'{path}.{key}')
+    elif isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            return f'{path} (item count)'
+        for i, (a, b) in enumerate(zip(expected, actual)):
+            if a != b:
+                return difference_path(a, b, f'{path}[{i}]')
+    return path
+
+
 def module_keys(deck):
     return {tile['moduleWidget'] for page in deck['pages'] for tile in page.get('tiles', [])
             if isinstance(tile.get('moduleWidget'), str) and tile['moduleWidget']}
@@ -136,6 +190,8 @@ async def transfer(source, target, progress=lambda message, current=0, total=0: 
     progress('Reading destination layout')
     target_info = await target.get_json('/api/deck')
     deck = layout_for(source_info, target_info)
+    migrate_legacy_widgets(deck, target_info)
+    check_legacy_bambu(deck, target_info)
     progress('Checking extension compatibility')
     modules = module_keys(deck)
     if modules:
@@ -176,7 +232,8 @@ async def transfer(source, target, progress=lambda message, current=0, total=0: 
         progress('Verifying destination pages')
         actual = await target.get_json('/api/deck')
         if actual.get('deck', {}).get('pages') != deck['pages']:
-            raise TransferError('Target layout verification failed.')
+            mismatch = difference_path(deck['pages'], actual.get('deck', {}).get('pages'))
+            raise TransferError(f'Target layout verification failed at {mismatch}.')
     except (Exception, asyncio.CancelledError) as error:
         progress('Restoring previous destination layout and icons')
         failures = []
