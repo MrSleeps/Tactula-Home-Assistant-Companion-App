@@ -7,9 +7,9 @@ from aiohttp import ClientSession, ClientTimeout
 
 
 def request_message(device_id, request_id, mode="probe"):
-    if not re.fullmatch(r'touchdeck_[0-9a-f]{6}', device_id):
+    if not re.fullmatch(r'(?:touchdeck|tactula)_[0-9a-f]{6}', device_id):
         raise ValueError('Invalid Tactula identifier')
-    return {'topic': 'touchdeck/' + device_id[10:] + '/companion/pair/request',
+    return {'topic': 'touchdeck/' + device_id.rsplit('_', 1)[-1] + '/companion/pair/request',
             'payload': json.dumps({'version': 1, 'request_id': request_id, 'expires_in': 120, 'mode': mode}, separators=(',', ':')),
             'qos': 0, 'retain': False}
 
@@ -28,7 +28,7 @@ async def publish_request(device_id, request_id, mode="probe"):
 
 
 def matching_decision(event, device_id, request_id):
-    if not isinstance(event, dict) or event.get('topic') != 'touchdeck/' + device_id[10:] + '/companion/pair/response':
+    if not isinstance(event, dict) or event.get('topic') != 'touchdeck/' + device_id.rsplit('_', 1)[-1] + '/companion/pair/response':
         return None
     try:
         body = json.loads(event.get('payload', ''))
@@ -47,7 +47,7 @@ async def confirm_request(device_id, request_id):
     token = os.getenv('SUPERVISOR_TOKEN')
     if not token:
         raise RuntimeError('Supervisor unavailable')
-    topic = 'touchdeck/' + device_id[10:] + '/companion/pair/response'
+    topic = 'touchdeck/' + device_id.rsplit('_', 1)[-1] + '/companion/pair/response'
     async with ClientSession(timeout=ClientTimeout(total=None, connect=8)) as session:
         async with session.ws_connect('ws://supervisor/core/websocket', max_msg_size=65536) as ws:
             async with asyncio.timeout(10):

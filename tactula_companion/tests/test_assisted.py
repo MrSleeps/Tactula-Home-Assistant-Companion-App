@@ -11,9 +11,10 @@ class ProtocolTests(unittest.TestCase):
     def test_target(self):
         m=request_message('touchdeck_abcdef','abc')
         self.assertEqual(m['topic'],'touchdeck/abcdef/companion/pair/request')
+        self.assertEqual(request_message('tactula_abcdef','abc'), m)
         self.assertFalse(m['retain'])
         self.assertEqual(json.loads(m['payload'])['mode'],'probe')
-        for bad in ('touchdeck_#','touchdeck_abcdef/+', 'other'):
+        for bad in ('touchdeck_#','touchdeck_abcdef/+', 'tactula_abcdef/+', 'tactula_#', 'other'):
             with self.assertRaises(ValueError): request_message(bad,'abc')
 
 class AssistedTests(AioHTTPTestCase):

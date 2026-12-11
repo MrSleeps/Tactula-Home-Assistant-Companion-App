@@ -7,3 +7,7 @@ class DiscoveryTests(unittest.TestCase):
         found=select_devices(devices)
         self.assertEqual([d['id'] for d in found],['touchdeck_123','touchdeck_456'])
         self.assertEqual(found[0]['name'],'My screen')
+
+    def test_tactula_identifier(self):
+        devices = [dict(model='tactula JC8012P4A1C', identifiers=[['mqtt', 'tactula_123abc']], name='New screen')]
+        self.assertEqual([d['id'] for d in select_devices(devices)], ['tactula_123abc'])

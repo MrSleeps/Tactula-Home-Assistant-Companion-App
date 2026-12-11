@@ -109,7 +109,7 @@ async def secure_request(device, request, record, prepare, finalize, rollback):
     token = os.getenv('SUPERVISOR_TOKEN')
     if not token:
         raise RuntimeError('Supervisor unavailable')
-    base = 'touchdeck/' + device[10:] + '/companion/pair/'
+    base = 'touchdeck/' + device.rsplit('_', 1)[-1] + '/companion/pair/'
     private = ec.generate_private_key(ec.SECP256R1())
     app_public = public_hex(private)
     key = None
@@ -220,11 +220,11 @@ async def check_devices(keys, geometry=None, runtime=None):
                 await ws.send_json({'id':1,'type':'mqtt/subscribe','topic':'touchdeck/+/companion/pair/response'})
                 reply=await ws.receive_json()
                 if reply.get('id')!=1 or not reply.get('success'): return alive
-                await wait_subscription(session, ws, token, 'touchdeck/'+next(iter(keys))[10:]+'/companion/pair/response')
+                await wait_subscription(session, ws, token, 'touchdeck/'+next(iter(keys)).rsplit('_', 1)[-1]+'/companion/pair/response')
                 for device,key in keys.items():
                     nonce=challenges[device]
                     message={'version':2,'mode':'heartbeat','request_id':nonce,'proof':proof(key,'challenge:'+nonce)}
-                    async with session.post('http://supervisor/core/api/services/mqtt/publish',headers={'Authorization':'Bearer '+token},json={'topic':'touchdeck/'+device[10:]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},timeout=ClientTimeout(total=3),allow_redirects=False) as response:
+                    async with session.post('http://supervisor/core/api/services/mqtt/publish',headers={'Authorization':'Bearer '+token},json={'topic':'touchdeck/'+device.rsplit('_', 1)[-1]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},timeout=ClientTimeout(total=3),allow_redirects=False) as response:
                         if response.status!=200: continue
             try:
                 async with asyncio.timeout(5):
@@ -241,7 +241,7 @@ async def check_devices(keys, geometry=None, runtime=None):
                         device=body.get('device_id')
                         if not isinstance(device,str) or device not in keys: continue
                         nonce=challenges[device]
-                        if (event.get('topic')=='touchdeck/'+device[10:]+'/companion/pair/response' and body.get('version')==2 and body.get('mode')=='heartbeat' and body.get('status')=='online' and body.get('request_id')==nonce and valid(keys[device],'heartbeat:'+nonce,body.get('proof'))):
+                        if (event.get('topic')=='touchdeck/'+device.rsplit('_', 1)[-1]+'/companion/pair/response' and body.get('version')==2 and body.get('mode')=='heartbeat' and body.get('status')=='online' and body.get('request_id')==nonce and valid(keys[device],'heartbeat:'+nonce,body.get('proof'))):
                             alive.add(device)
                             if geometry is not None:
                                 display = verified_display(keys[device], nonce, body)
@@ -262,7 +262,7 @@ async def revoke_device(device, key):
     nonce = secrets.token_hex(16)
     message = {'version':2,'mode':'revoke','request_id':nonce,'proof':proof(key,'revoke:'+nonce)}
     async with ClientSession(timeout=ClientTimeout(total=5)) as session:
-        async with session.post('http://supervisor/core/api/services/mqtt/publish',headers={'Authorization':'Bearer '+token},json={'topic':'touchdeck/'+device[10:]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},allow_redirects=False) as response:
+        async with session.post('http://supervisor/core/api/services/mqtt/publish',headers={'Authorization':'Bearer '+token},json={'topic':'touchdeck/'+device.rsplit('_', 1)[-1]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},allow_redirects=False) as response:
             return response.status==200
 
 
@@ -299,7 +299,7 @@ async def advertise_gallery(keys, generations=None):
                 generation = (generations or {}).get(device)
                 if generation:
                     message.update(generation=generation, generation_proof=proof(key,f'gallery-generation:{nonce}:{stamp}:{generation}'))
-                async with session.post('http://supervisor/core/api/services/mqtt/publish',headers=headers,json={'topic':'touchdeck/'+device[10:]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},allow_redirects=False) as response:
+                async with session.post('http://supervisor/core/api/services/mqtt/publish',headers=headers,json={'topic':'touchdeck/'+device.rsplit('_', 1)[-1]+'/companion/pair/request','payload':json.dumps(message,separators=(',',':')),'qos':0,'retain':False},allow_redirects=False) as response:
                     if response.status != 200:
                         logging.warning('Companion gallery announcement for %s: MQTT publish HTTP %s', device, response.status)
                     else:
