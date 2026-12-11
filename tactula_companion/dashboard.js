@@ -63,6 +63,7 @@ function render(list) {
     const cell=tr.insertCell();const actions=document.createElement('div');actions.className='registered-actions';cell.append(actions);
     if(csrf) {
       const edit=document.createElement('button');edit.type='button';edit.textContent='Edit name';edit.className='secondary-action';edit.onclick=()=>openRename(d);actions.append(edit);
+      if(d.online && d.ip) {const copy=document.createElement('button');copy.type='button';copy.textContent='Copy layout';copy.className='secondary-action';copy.onclick=()=>window.openLayoutCopy(d);actions.append(copy);}
       const f=document.createElement('form'); f.method='post';f.action='./unpair';
       for(const [name,value] of [['csrf',csrf],['id',d.id]]) {
         const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;f.append(input);
