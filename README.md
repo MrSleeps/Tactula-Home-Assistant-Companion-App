@@ -1,12 +1,8 @@
 # Tactula Companion for Home Assistant
 
-Tactula Companion is an optional Home Assistant app designed to extend the functionality of Tactula touchscreen dashboards.
+Tactula Companion is a Home Assistant app for managing Tactula touchscreens. Pair your devices, share wallpapers and sounds, and copy dashboard layouts between screens without setting each one up from scratch.
 
-It provides centralised wallpaper management, automatic gallery synchronisation, image cropping, remote wallpaper sources and device management through a single interface within Home Assistant.
-
-Companion handles the more resource-intensive image processing tasks, allowing your Tactula devices to concentrate on displaying and controlling your smart home.
-
-Tactula does not require Companion to operate. All existing standalone firmware functionality remains available.
+Companion runs locally and handles image resizing and cropping for the devices. It's optional: Tactula still works without it.
 
 ## Features
 
@@ -21,6 +17,20 @@ Tactula does not require Companion to operate. All existing standalone firmware 
 - Automatic IP address reporting.
 - Automatic display resolution and orientation detection.
 - Secure device unpairing.
+
+### Layout Copying
+
+- Copy pages, tiles, widget settings, visibility layers and both screen orientations.
+- Copy custom PNG icons, including on/off images.
+- Convert v2 Climate, Media Player and Bambu widgets for compatible v3 firmware.
+- Check for required extensions before copying. Install and configure those on the destination yourself.
+- Show transfer progress and check the saved layout and icons.
+
+### Shared Sounds
+
+- Upload WAV and MP3 files for voice prompts, notifications and timer alarms.
+- Preview sounds, check their duration and copy their Home Assistant media URLs.
+- Share the sound library with compatible paired devices.
 
 ### Wallpaper Library
 
@@ -116,9 +126,7 @@ Companion is a Home Assistant app (formerly known as an add-on), not a HACS cust
 
 ### Tactula Firmware
 
-Tactula v2.0.0-beta.4 or newer is recommended for the full Companion feature set.
-
-Earlier firmware versions may not support pairing, automatic gallery synchronisation, independent photo frame galleries or live device information.
+Use the latest compatible Tactula firmware for your hardware. Some features need a recent firmware version, including sound delivery, layout copying and v3 extension support.
 
 The following hardware is supported by Tactula:
 
@@ -128,7 +136,7 @@ The following hardware is supported by Tactula:
 | Guition JC8012P4A1C | ESP32-P4 | 1280 x 800 |
 | Waveshare ESP32-P4 7B | ESP32-P4 | 1024 x 600 |
 
-Both Standard and Bambu firmware variants can use Companion where available.
+Companion works with compatible v2 Standard and Bambu builds as well as v3 builds. For v3, install any extensions you need on the device.
 
 A microSD card is strongly recommended and is required when using independent dashboard and photo frame gallery assignments.
 
@@ -136,9 +144,7 @@ A microSD card is strongly recommended and is required when using independent da
 
 ### Method 1: Home Assistant App Store (Recommended)
 
-Once the Companion repository is publicly accessible, you can install it directly through Home Assistant.
-
-Click the button below to add the repository to your Home Assistant installation.
+Use the button below to add the repository to Home Assistant.
 
 [![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMrSleeps%2FTactula-Home-Assistant-Companion-App)
 
@@ -256,6 +262,34 @@ Select **Unpair** beside the registered device.
 Companion will revoke its stored pairing credential and attempt to notify the device.
 
 If the device is offline, its existing credential may remain on the device until it is paired again. The revoked credential will no longer be accepted by Companion.
+
+## Copying a dashboard to another device
+
+Available from Companion 0.8.15.
+
+1. Make sure both devices are online, securely paired and reachable from Home Assistant.
+2. Install and start any required extensions on the destination. If copying legacy Bambu widgets to v3, configure the printer in the destination's Bambu module first.
+3. Open **Devices** and click **Copy layout** beside the source device.
+4. Select the destination. If either device has a web portal password, enter it under **Portal passwords**.
+5. Confirm the replacement and click **Copy layout**.
+
+The destination's existing pages and tiles are replaced. Custom PNGs with matching filenames are replaced too, but other icons are left alone. Wi-Fi, pairing, wallpapers, photo frame galleries and device-specific settings stay as they are. Nothing is changed on the source.
+
+The source needs a mounted microSD card. The destination needs one if there are PNG icons to copy.
+
+You can close the dialog while copying and reopen it to check progress. Companion verifies the transfer and attempts to restore the previous destination layout and affected icons if it fails. Don't restart the app or either device during a transfer. Export a device configuration backup first if you need to keep its existing layout.
+
+### Copying between different screens or firmware versions
+
+Layouts that fit both devices can be copied without changing the tile positions. A larger grid cannot be copied to a device with a smaller supported grid. Use firmware with corrected 8 x 6 grid support on Waveshare for layouts that need it.
+
+When copying from v2 to v3, Companion converts supported legacy Climate, Media Player and Bambu widgets and checks the target module registry. It does not install extensions, copy executable modules or copy printer credentials. Not every older widget format is convertible.
+
+## Shared Sounds
+
+Open **Sounds** to upload and preview WAV or MP3 files. Files are stored in Home Assistant Media under `tactula-sounds`, so they remain available to Home Assistant when Companion is stopped.
+
+Use **Copy URL** for Home Assistant playback or select sounds from the shared library on compatible Tactula firmware. The library supports up to 100 files, 10 MiB per file and 100 MiB in total.
 
 ## Adding Wallpapers
 
@@ -517,12 +551,12 @@ Do not share API keys or access tokens in screenshots, logs or public issue repo
 
 Companion uses Home Assistant MQTT for device discovery, pairing, authenticated status checks and gallery change notifications.
 
-The app uses a separate local HTTP endpoint for wallpaper delivery.
+The app uses a separate local HTTP endpoint for wallpaper and sound delivery. Layout copying also needs access from Companion to each device's web portal on TCP port 80.
 
 | Port | Purpose |
 | --- | --- |
 | 8099 | Internal Home Assistant Ingress interface |
-| 9274 | Authenticated local wallpaper delivery |
+| 9274 | Authenticated local wallpaper and sound delivery |
 | 9275 | Optional legacy TLS device API |
 
 Port 9274 must be reachable from your Tactula devices.
@@ -558,7 +592,7 @@ Security features include:
 - Authenticated firmware and IP address reporting.
 - Read-only access to original Home Assistant media files.
 
-Normal wallpaper delivery uses authenticated local HTTP. Whilst the requests and responses are authenticated, the photograph contents are not encrypted in transit.
+Normal wallpaper and sound delivery uses authenticated local HTTP, not encrypted transport. Layout copying uses the device web portal over local HTTP, with its existing password if enabled. Portal passwords entered for copying are not saved by Companion. Only use this feature on a trusted LAN.
 
 Keep Companion and its device API on a trusted local network.
 
@@ -665,6 +699,16 @@ Update both components and allow the next device heartbeat to complete.
 
 Existing paired devices should not need to be paired again.
 
+### Layout copy fails
+
+- Check both devices are online and their web portals are reachable from Companion.
+- Check the portal passwords if authentication is enabled.
+- Mount the source microSD card and the destination card if copying icons.
+- Install and start any missing extensions on the destination.
+- Check the destination grid limits and the transfer status for details of a verification failure.
+
+If rollback fails, inspect the destination and restore your device backup before trying again.
+
 ### Wallpapers Are Not Synchronising
 
 - Confirm the device is paired and online.
@@ -727,21 +771,13 @@ To run the local Python test suite:
     cd tactula_companion
     python -m unittest discover -s tests -v
 
-The v0.8.5 release includes 41 passing automated tests.
-
 Automated application tests do not replace physical ESP32 hardware testing.
 
 ## Project Status
 
-Tactula Companion is under active development.
+Companion is under active development alongside the Tactula firmware. See the [changelog](tactula_companion/CHANGELOG.md) for release changes and upgrade instructions.
 
-New features, improvements and compatibility updates are released regularly.
-
-The current release is intended to accompany the Tactula v2.0.0 beta firmware series.
-
-Companion integration has primarily been tested on ESP32-P4 hardware. Further ESP32-S3 hardware testing is ongoing.
-
-Please back up important data before installing development or beta releases.
+Back up important data before installing development or beta releases.
 
 ## Reporting Issues
 
