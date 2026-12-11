@@ -11,7 +11,7 @@ class ProtocolTests(unittest.TestCase):
     def test_target(self):
         m=request_message('touchdeck_abcdef','abc')
         self.assertEqual(m['topic'],'touchdeck/abcdef/companion/pair/request')
-        self.assertEqual(request_message('tactula_abcdef','abc'), m)
+        self.assertEqual(request_message('tactula_abcdef','abc'), dict(m, topic='tactula/abcdef/companion/pair/request'))
         self.assertFalse(m['retain'])
         self.assertEqual(json.loads(m['payload'])['mode'],'probe')
         for bad in ('touchdeck_#','touchdeck_abcdef/+', 'tactula_abcdef/+', 'tactula_#', 'other'):
