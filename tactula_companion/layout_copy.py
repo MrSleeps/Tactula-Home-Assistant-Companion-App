@@ -82,15 +82,69 @@ def migrate_legacy_widgets(deck, target):
                 tile.pop(key, None)
 
 
-def check_legacy_bambu(deck, target):
-    # The firmware retains old printer pages in JSON even when they cannot
-    # render on a non-Bambu build. Do not report a successful invisible copy.
-    if target.get('bambu_available') is not False:
-        return
+def needs_bambu_migration(deck, target):
+    return target.get('bambu_available') is False and any(
+        p.get('id') in ('office_printer', 'office_ams') or p.get('printer')
+        or any(t.get('type') in ('bambu', 'printer') for t in p.get('tiles', []))
+        for p in deck['pages'])
+
+
+def migrate_legacy_bambu(deck, widgets, options):
+    """Mirror the device editor's migration, using the target printer selection."""
+    legacy = [t for p in deck['pages'] for t in p.get('tiles', []) if t.get('type') == 'bambu']
+    if any(p.get('printer') or any(t.get('type') == 'printer' for t in p.get('tiles', []))
+           for p in deck['pages']):
+        raise TransferError('Source contains an older unsupported printer page format. Upgrade that layout first.')
+    if not legacy:
+        raise TransferError('Reserved legacy Bambu page has no convertible widgets.')
+    registry = {w['id']: w for w in widgets if w.get('module_id') == 'bambu' and isinstance(w.get('id'), str)}
+    required = {'module:bambu:' + (t.get('sub') or 'hero') for t in legacy}
+    missing = required - registry.keys()
+    if missing:
+        raise TransferError('Install/start the current Bambu extension on the target first: ' + ', '.join(sorted(missing)))
+    available = {o.get('value') for o in options if isinstance(o, dict) and isinstance(o.get('value'), str) and o['value']}
+    preferred = next((w.get('setting', {}).get('default') for w in registry.values()
+                      if w.get('setting', {}).get('default') in available), None)
+    printer = next(iter(available)) if len(available) == 1 else preferred
+    if not printer:
+        raise TransferError('Configure the default Bambu printer on the destination device before copying.')
+    # The v3 non-Bambu build hides reserved v2 page IDs even if all the
+    # tiles are native. Allocate new IDs and repair every navigation reference.
+    used = {p.get('id') for p in deck['pages']}
+    renamed = {}
     for page in deck['pages']:
-        if (page.get('id') in ('office_printer', 'office_ams') or page.get('printer')
-                or any(t.get('type') in ('bambu', 'printer') for t in page.get('tiles', []))):
-            raise TransferError('Source contains legacy Bambu pages or tiles that this target cannot render. Convert them to native Bambu widgets on the source before copying.')
+        old = page.get('id')
+        if old in ('office_printer', 'office_ams'):
+            candidate = 'module_' + old
+            index = 2
+            while candidate in used:
+                candidate = 'module_' + old + '_' + str(index)
+                index += 1
+            used.add(candidate)
+            renamed[old] = candidate
+            page['id'] = candidate
+        for tile in page.get('tiles', []):
+            if tile.get('type') != 'bambu':
+                continue
+            key = tile.get('sub') or 'hero'
+            tile.update(type='module', moduleWidget='module:bambu:' + key, moduleSelection=printer)
+            tile['moduleOptions'] = {'appearance': 'classic' if tile.get('bambuLook') == 'classic' else 'dashboard'}
+            if key in ('ams', 'slots'):
+                unit = tile.get('bambuAmsUnit', 1)
+                tile['moduleOptions']['ams_unit'] = str(unit if type(unit) is int and 1 <= unit <= 6 else 1)
+            for field in ('sub', 'bambuLook', 'bambuAmsUnit'):
+                tile.pop(field, None)
+    for key in ('navigation', 'pageReturn'):
+        nav = deck.get(key)
+        if isinstance(nav, dict) and nav.get('returnPage') in renamed:
+            nav['returnPage'] = renamed[nav['returnPage']]
+    for page in deck['pages']:
+        for tile in page.get('tiles', []):
+            for key in ('tap', 'hold', 'doubleTap'):
+                action = tile.get(key)
+                if isinstance(action, dict) and action.get('page') in renamed:
+                    action['page'] = renamed[action['page']]
+    deck.pop('bambu_pages_initialized', None)
 
 
 def difference_path(expected, actual, path='pages'):
@@ -191,12 +245,19 @@ async def transfer(source, target, progress=lambda message, current=0, total=0: 
     target_info = await target.get_json('/api/deck')
     deck = layout_for(source_info, target_info)
     migrate_legacy_widgets(deck, target_info)
-    check_legacy_bambu(deck, target_info)
     progress('Checking extension compatibility')
+    migrate_bambu = needs_bambu_migration(deck, target_info)
     modules = module_keys(deck)
-    if modules:
+    if modules or migrate_bambu:
         registry = await target.get_json('/api/modules/widgets', missing=True)
-        available = {w.get('id') for w in (registry or {}).get('widgets', [])}
+        widgets = (registry or {}).get('widgets', [])
+        if migrate_bambu:
+            if not any(w.get('module_id') == 'bambu' for w in widgets):
+                raise TransferError('Install/start the Bambu extension on the destination device before copying.')
+            options = await target.get_json('/api/modules/native/options', params={'id': 'bambu'})
+            migrate_legacy_bambu(deck, widgets, options.get('options', []))
+            modules = module_keys(deck)
+        available = {w.get('id') for w in widgets}
         missing = modules - available
         if missing:
             raise TransferError('Install/start the required extensions on the target first: ' + ', '.join(sorted(missing)))

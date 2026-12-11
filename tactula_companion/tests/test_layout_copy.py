@@ -144,11 +144,52 @@ class LegacyMigrationTests(unittest.IsolatedAsyncioTestCase):
         t.upload.assert_not_awaited()
         t.save.assert_not_awaited()
 
-    def test_legacy_bambu_blocked_before_copy(self):
-        from layout_copy import check_legacy_bambu
-        with self.assertRaisesRegex(TransferError,'legacy Bambu'):
-            check_legacy_bambu({'pages':[{'id':'office_printer','tiles':[]}]},{'bambu_available':False})
+    def test_legacy_bambu_detected(self):
+        from layout_copy import needs_bambu_migration
+        self.assertTrue(needs_bambu_migration({'pages':[{'id':'office_printer','tiles':[]}]},{'bambu_available':False}))
 
     def test_difference_path(self):
         from layout_copy import difference_path
         self.assertEqual(difference_path([{'tiles':[{'type':'module'}]}],[{'tiles':[{'type':'climate'}]}]),'pages[0].tiles[0].type')
+
+
+class BambuMigrationTests(unittest.IsolatedAsyncioTestCase):
+    def widgets(self):
+        return [{'id':'module:bambu:'+k,'module_id':'bambu','setting':{'default':'printer123'}}
+                for k in ('hero','ams','slots')]
+
+    def test_preserves_geometry_and_repairs_navigation(self):
+        from layout_copy import migrate_legacy_bambu
+        tile={'id':'p','type':'bambu','sub':'ams','bambuLook':'classic','bambuAmsUnit':2,
+              'pos':{'landscape':{'x':0,'y':1,'w':4,'h':2}}}
+        nav={'id':'nav','tap':{'action':'page','page':'office_ams'}}
+        deck={'pages':[{'id':'office_ams','tiles':[tile]},
+                       {'id':'module_office_ams','tiles':[nav]}],
+              'pageReturn':{'returnPage':'office_ams'}}
+        migrate_legacy_bambu(deck,self.widgets(),[{'value':'printer123'}])
+        self.assertEqual(deck['pages'][0]['id'],'module_office_ams_2')
+        self.assertEqual(nav['tap']['page'],'module_office_ams_2')
+        self.assertEqual(deck['pageReturn']['returnPage'],'module_office_ams_2')
+        self.assertEqual(tile['moduleWidget'],'module:bambu:ams')
+        self.assertEqual(tile['moduleSelection'],'printer123')
+        self.assertEqual(tile['moduleOptions'],{'appearance':'classic','ams_unit':'2'})
+        self.assertEqual(tile['pos']['landscape'],{'x':0,'y':1,'w':4,'h':2})
+        self.assertNotIn('sub',tile)
+
+    def test_requires_configured_printer(self):
+        from layout_copy import migrate_legacy_bambu
+        with self.assertRaisesRegex(TransferError,'default Bambu printer'):
+            migrate_legacy_bambu({'pages':[{'id':'office_printer','tiles':[{'type':'bambu'}]}]},self.widgets(),[])
+
+    async def test_missing_bambu_stops_before_writes(self):
+        s,t=AsyncMock(),AsyncMock()
+        source=info()
+        source['deck']['pages'][0]['tiles']=[{'type':'bambu','sub':'hero'}]
+        target=info(page='target')
+        target['bambu_available']=False
+        s.get_json.return_value=source
+        t.get_json.side_effect=[target,{'widgets':[]}]
+        with self.assertRaisesRegex(TransferError,'Bambu extension'):
+            await transfer(s,t)
+        t.upload.assert_not_awaited()
+        t.save.assert_not_awaited()
