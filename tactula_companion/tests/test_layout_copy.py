@@ -109,3 +109,46 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(result['result']['icons'],3)
         finally:
             db.close()
+
+
+class LegacyMigrationTests(unittest.IsolatedAsyncioTestCase):
+    def test_known_conversions_preserve_placement(self):
+        from layout_copy import migrate_legacy_widgets
+        tiles=[dict(id='music',type='ha-media',entity='media_player.office',pos={'landscape':{'x':1,'y':2}},tap={'action':'none'}),
+               dict(id='heat',type='climate',entity='climate.office',climateLayout='circular',color='#123AbC')]
+        deck={'pages':[{'tiles':tiles}]}
+        migrate_legacy_widgets(deck,{'legacy_media':False,'legacy_climate':False})
+        self.assertEqual(tiles[0]['moduleWidget'],'module:media-player:player')
+        self.assertEqual(tiles[0]['moduleSelection'],'media_player.office')
+        self.assertEqual(tiles[0]['pos'],{'landscape':{'x':1,'y':2}})
+        self.assertNotIn('tap',tiles[0])
+        self.assertEqual(tiles[1]['moduleOptions'],{'appearance':'dial','accent':'#123AbC'})
+        self.assertNotIn('entity',tiles[1])
+
+    def test_legacy_target_unchanged(self):
+        from layout_copy import migrate_legacy_widgets
+        tile=dict(type='climate',entity='climate.office')
+        migrate_legacy_widgets({'pages':[{'tiles':[tile]}]},{'legacy_climate':True})
+        self.assertEqual(tile['type'],'climate')
+
+    async def test_migrated_module_checked_before_writes(self):
+        s,t=AsyncMock(),AsyncMock()
+        source=info()
+        source['deck']['pages'][0]['tiles']=[dict(type='climate',entity='climate.office')]
+        target=info(page='target')
+        target['legacy_climate']=False
+        s.get_json.return_value=source
+        t.get_json.side_effect=[target,{'widgets':[]}]
+        with self.assertRaisesRegex(TransferError,'module:climate:thermostat'):
+            await transfer(s,t)
+        t.upload.assert_not_awaited()
+        t.save.assert_not_awaited()
+
+    def test_legacy_bambu_blocked_before_copy(self):
+        from layout_copy import check_legacy_bambu
+        with self.assertRaisesRegex(TransferError,'legacy Bambu'):
+            check_legacy_bambu({'pages':[{'id':'office_printer','tiles':[]}]},{'bambu_available':False})
+
+    def test_difference_path(self):
+        from layout_copy import difference_path
+        self.assertEqual(difference_path([{'tiles':[{'type':'module'}]}],[{'tiles':[{'type':'climate'}]}]),'pages[0].tiles[0].type')
