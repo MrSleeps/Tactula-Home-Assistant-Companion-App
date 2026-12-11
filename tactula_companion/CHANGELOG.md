@@ -1,3 +1,30 @@
+## 0.8.15
+
+### Device-to-device layout copying
+
+- Copy pages, tiles, widget settings, ordering, visibility layers and portrait/landscape layouts between securely paired compatible Tactula devices.
+- Transfer custom PNG icons, including on/off variants, and skip identical files.
+- Preserve destination device identity, pairing, network settings, wallpapers, photo frame galleries and individual device settings.
+
+### Tactula v3 compatibility
+
+- Convert legacy v2 Climate, Media Player and Bambu widgets to native v3 module equivalents.
+- Preserve Bambu widget geometry, appearance and AMS selection, and update legacy printer page identifiers and navigation references.
+- Check required destination extensions before copying. Extension installation remains manual.
+
+### Reliability and interface
+
+- Run transfers as Companion jobs with live progress reporting to avoid gateway timeouts.
+- Verify copied layouts and PNGs, attempt rollback on failure, and prevent concurrent transfers.
+- Add a responsive Copy layout dialog with optional portal passwords and explicit replacement confirmation.
+- Update the Home Assistant app description.
+
+### Upgrade instructions
+
+Update Companion through Home Assistant. Existing pairings, wallpaper galleries and sound libraries are retained; no re-pairing is required solely for this Companion update.
+
+To copy a layout, open **Tactula Companion → Devices**, select **Copy layout** beside the source, choose the destination and confirm. Both devices must be online and securely paired. Required extensions must be installed and configured on the destination. Use Waveshare firmware with corrected 8 × 6 grid support for layouts requiring that grid.
+
 ## 0.8.14
 
 - Support the new `tactula_` device identifiers and `tactula/` MQTT topics for discovery, secure pairing, heartbeat monitoring and authenticated wallpaper and sound delivery.
