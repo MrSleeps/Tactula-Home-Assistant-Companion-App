@@ -99,6 +99,18 @@ class ImmichTests(unittest.IsolatedAsyncioTestCase):
                 cfg = await wait_for_status('1 images cached')
                 image = cfg['files'][PHOTO]['id']
                 self.assertEqual(downloads, [PHOTO])
+                sources = await (await client.get('/sources')).text()
+                self.assertIn('Photos</a>', sources)
+                self.assertIn('Automatic sync: hourly', sources)
+                self.assertIn(f'./immich/{key}/delete', sources)
+                self.assertIn(f'./immich/{key}/refresh', sources)
+                self.assertIn(f'./immich?view={key}', sources)
+                from urllib.parse import quote
+                page = await (await client.get('/immich?source=' + quote(COLLECTION, safe=''))).text()
+                self.assertIn('Already subscribed.', page)
+                self.assertNotIn('Subscribe to collection</button>', page)
+                preview = await (await client.get(f'/immich?view={key}')).text()
+                self.assertIn(f'./wallpapers/{image}/thumb.jpg', preview)
                 csrf = re.search(r'name="csrf" value="([^"]+)"', await (await client.get('/')).text())[1]
                 token = (await (await client.post('/pairing', data={'csrf': csrf})).json())['token']
                 self.assertEqual((await client.post('/api/v1/pair', json=dict(id='p4', name='P4', model='p4',
@@ -118,3 +130,9 @@ class ImmichTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(cfg['files'][PHOTO]['id'], image)
                 self.assertTrue((data/'wallpapers'/image/'meta.json').is_file())
                 self.assertEqual((await (await client.get('/api/v1/galleries/devices/p4')).json())['images'], [image])
+                response = await client.post(f'/immich/{key}/delete',
+                    data={'csrf': csrf, 'return_to': 'sources'}, allow_redirects=False)
+                self.assertEqual(response.status, 303)
+                self.assertEqual(response.headers['Location'], '../../sources#immich')
+                self.assertNotIn(key, json.loads(state_path.read_text()))
+                self.assertEqual((await (await client.get('/api/v1/galleries/devices/p4')).json())['images'], [])
