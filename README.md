@@ -480,7 +480,7 @@ If a file changes its contents, it receives a new image identity. Previous custo
 
 ## Using Immich photos
 
-If the official Immich integration is configured in Home Assistant, open **Immich** in Companion and browse to an album, person, tag or favourites collection. Choose a photo limit (100 by default, up to 250) and subscribe. Companion uses the existing Home Assistant integration; there is no separate Immich API key to enter.
+If the official Immich integration is configured in Home Assistant, open **Sources** in Companion and select **Manage Immich subscriptions** and browse to an album, person, tag or favourites collection. Choose a photo limit (100 by default, up to 250) and subscribe. Companion uses the existing Home Assistant integration; there is no separate Immich API key to enter.
 
 Open **Galleries**, select the subscription under **Home Assistant media sources**, choose wallpaper, photo frame or both and assign the gallery to your devices. The usual Companion wallpaper synchronisation downloads device-sized JPEGs to the screens. Photos remain available offline after synchronisation. Companion checks subscriptions hourly; use **Sync now** for an immediate scan.
 
