@@ -33,6 +33,18 @@ class ImmichTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(images_from({'children': children + [
             item(PHOTO + '2', 'image/jpeg', 'Another')]}, 1)), 1)
 
+    async def test_immich_under_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            async with TestClient(TestServer(create_app(True, tmp))) as client:
+                sources = await (await client.get('/sources')).text()
+                self.assertIn('id="immich"', sources)
+                self.assertIn('href="./immich">Manage Immich subscriptions', sources)
+                self.assertNotIn('<a href="./immich">Immich</a></nav>', sources)
+                page = await (await client.get('/immich')).text()
+                self.assertIn('href="./sources" aria-current="page"', page)
+                self.assertIn('href="./sources#immich">Back to sources', page)
+                self.assertNotIn('href="./immich" aria-current="page"', page)
+
     async def test_reject_unexpected_media_path(self):
         client = ImmichClient(None, None)
 
