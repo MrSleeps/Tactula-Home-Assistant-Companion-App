@@ -155,3 +155,7 @@ section{padding:clamp(16px,2vw,24px)}
 @media(max-width:540px){#copy-layout-dialog{padding:20px}#copy-layout-dialog .copy-device-fields,#copy-layout-dialog .copy-password-fields{grid-template-columns:minmax(0,1fr)}#copy-layout-dialog .copy-actions button{flex:1}}
 
 #copy-progress{width:100%;height:12px;accent-color:#8a78ec}
+
+.immich-subscription{padding:16px 0;border-top:1px solid rgba(150,160,190,.2)}
+.immich-subscription h3{margin-top:0}
+.immich-subscription:last-child{padding-bottom:0}
