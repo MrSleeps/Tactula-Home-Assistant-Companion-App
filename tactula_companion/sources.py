@@ -211,7 +211,8 @@ def install(app,data,csrf,version,import_image,smithsonian_key='',github_token='
     async def page(request):
         if 'view' in request.query: return await preview(request)
         esc=lambda x:html.escape(str(x),quote=True)
-        cards=['<section class="source-card" id="immich"><h3>Immich</h3><p>Use photos from albums, people, tags and favourites through your Home Assistant Immich integration.</p><div class="actions"><a class="source-preview-link" href="./immich">Manage Immich subscriptions</a></div></section>']
+        from immich import render_source_card
+        cards=[render_source_card(data, csrf)]
         for s,label in LABELS.items():
             c=cfg(s); status=c['status']; last=dt.datetime.fromtimestamp(c['last_success'],dt.timezone.utc).strftime('%d %b %Y, %H:%M UTC') if c['last_success'] else 'Never'
             blocked=busy(s) or not allowed(s)
