@@ -109,6 +109,31 @@ class ImmichClient:
             return bytes(raw)
 
 
+
+def subscription_rows(state, available, csrf, return_to='immich'):
+    cards = []
+    for key, cfg in state.items():
+        last = time.strftime('%d %b %Y, %H:%M UTC', time.gmtime(cfg['last_scan'])) if cfg.get('last_scan') else 'Never'
+        source = cfg.get('source', '').split('|')
+        kind = source[1].capitalize() if len(source) > 1 else 'Collection'
+        href = './immich?source=' + quote(cfg['source'], safe='')
+        hidden = f'<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="return_to" value="{return_to}">'
+        cards.append(f'<div class="immich-subscription"><h3><a href="{ESC(href)}">{ESC(cfg["name"])}</a></h3><p>{ESC(kind)} · {len(available(key))} unique cached images · Limit: {cfg["limit"]} · Automatic sync: hourly</p><p>{ESC(cfg.get("status","Waiting for sync"))} · Last scan: {last}</p><div class="media-actions"><a href="./immich?view={key}">View downloaded images</a><form method="post" action="./immich/{key}/refresh">{hidden}<button>Sync now</button></form><form method="post" action="./immich/{key}/delete">{hidden}<button class="danger-action">Remove subscription</button></form></div></div>')
+    return ''.join(cards) or '<p>No Immich subscriptions yet.</p>'
+
+
+def render_source_card(data, csrf):
+    path = data/'immich-subscriptions.json'
+    state = json.loads(path.read_text()) if path.exists() else {}
+    def available(key):
+        return list(dict.fromkeys(v['id'] for v in state[key].get('files', {}).values()
+                                  if (data/'wallpapers'/v['id']/'meta.json').is_file()))
+    return ('<section class="source-card" id="immich"><h3>Immich</h3>'
+            '<p>Use photos from your Home Assistant Immich integration. Subscriptions refresh automatically every hour.</p>'
+            '<p><a class="source-preview-link" href="./immich">Manage Immich subscriptions</a></p>'
+            '<h4>Subscribed collections</h4>' + subscription_rows(state, available, csrf, 'sources') + '</section>')
+
+
 def install(app, data, csrf, version, import_image, prune=None, client_factory=ImmichClient.connect):
     path = data/'immich-subscriptions.json'
     state = json.loads(path.read_text()) if path.exists() else {}
@@ -199,6 +224,14 @@ def install(app, data, csrf, version, import_image, prune=None, client_factory=I
         ident = request.query.get('source', ROOT)
         if not valid_id(ident):
             raise web.HTTPBadRequest(text='Invalid Immich collection')
+        if 'view' in request.query:
+            key = request.query['view']
+            if key not in state:
+                raise web.HTTPNotFound()
+            ids = available(key)
+            previews = ''.join(f'<a href="./wallpapers/{i}/p4.jpg"><img loading="lazy" src="./wallpapers/{i}/thumb.jpg" alt="Wallpaper"></a>' for i in ids)
+            return web.Response(content_type='text/html', text=f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css?v={version}"><title>Immich photos · Tactula Companion</title><body><main>{chrome(version,"sources")}<article><section><a href="./sources#immich">Back to sources</a> · <a href="./immich">Browse Immich</a><h2>{ESC(state[key]["name"])}</h2><p>{len(ids)} cached images</p><div class="wallpaper-grid">{previews or "<p>No images downloaded yet.</p>"}</div></section></article></div></main></body></html>')
+        subscribed = {cfg['source']: key for key, cfg in state.items()}
         browse = ''
         try:
             async with client_factory() as client:
@@ -207,20 +240,20 @@ def install(app, data, csrf, version, import_image, prune=None, client_factory=I
             for item in node['children']:
                 if isinstance(item, dict) and item.get('can_expand') and valid_id(item.get('media_content_id')):
                     href = './immich?source=' + quote(item['media_content_id'], safe='')
-                    links.append(f'<li><a href="{ESC(href)}">{ESC(item.get("title") or "Unnamed collection")}</a></li>')
+                    marker = ' · Subscribed' if item['media_content_id'] in subscribed else ''
+                    links.append(f'<li><a href="{ESC(href)}">{ESC(item.get("title") or "Unnamed collection")}</a>{marker}</li>')
             count = len(images_from(node, MAX_IMAGES))
             form = ''
             # Subscribe to individual collections (including initially empty albums).
-            if ident != ROOT and not links and len(ident.split('|')) >= 3:
+            if ident in subscribed:
+                form = '<p><strong>Already subscribed.</strong> Manage this collection below or on the Sources page.</p>'
+            elif ident != ROOT and not links and len(ident.split('|')) >= 3:
                 form = f'<form method="post" action="./immich/add"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="source" value="{ESC(ident)}"><label>Maximum photos <input name="limit" type="number" min="1" max="{MAX_IMAGES}" value="100" required></label> <button>Subscribe to collection</button></form>'
             browse = f'<h3>{ESC(node.get("title") or "Immich")}</h3><ul>{"".join(links)}</ul><p>{count} photos (up to {MAX_IMAGES} shown in count)</p>{form}'
         except Exception:
             browse = '<p>Immich is unavailable. Check that the Home Assistant Immich integration is configured and its Media browser works. Existing downloaded photos are retained.</p>'
-        cards = []
-        for key, cfg in state.items():
-            last = time.strftime('%d %b %Y, %H:%M UTC', time.gmtime(cfg['last_scan'])) if cfg.get('last_scan') else 'Never'
-            cards.append(f'<section><h3>{ESC(cfg["name"])}</h3><p>{len(available(key))} unique cached images · {ESC(cfg.get("status","Waiting for sync"))} · Last scan: {last}</p><div class="media-actions"><form method="post" action="./immich/{key}/refresh"><input type="hidden" name="csrf" value="{csrf}"><button>Sync now</button></form><form method="post" action="./immich/{key}/delete"><input type="hidden" name="csrf" value="{csrf}"><button class="danger-action">Remove subscription</button></form></div></section>')
-        content = f'<section><h2>Immich photos</h2><p>Browse collections from your existing Home Assistant integration. Companion imports selected photos into the wallpaper library and checks for new images hourly. Select the subscriptions under Home Assistant media sources in Galleries to download photos to your paired screens. Videos are ignored; originals in Immich are never changed.</p><p><a href="./sources#immich">Back to sources</a> · <a href="./immich">Immich home</a> · <a href="./galleries">Galleries</a></p>{browse}</section><h2>Subscribed collections</h2>{"".join(cards) or "<p>No Immich subscriptions yet.</p>"}'
+        cards = subscription_rows(state, available, csrf)
+        content = f'<section><h2>Immich photos</h2><p>Browse collections from your existing Home Assistant integration. Companion imports selected photos into the wallpaper library and checks for new images hourly. Select the subscriptions under Home Assistant media sources in Galleries to download photos to your paired screens. Videos are ignored; originals in Immich are never changed.</p><p><a href="./sources#immich">Back to sources</a> · <a href="./immich">Immich home</a> · <a href="./galleries">Galleries</a></p>{browse}</section><h2>Subscribed collections</h2>{cards}'
         return web.Response(content_type='text/html', text=f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css?v={version}"><title>Immich · Tactula Companion</title><body><main>{chrome(version,"sources")}<article>{content}</article></div></main></body></html>')
 
     async def edit(request):
@@ -262,6 +295,8 @@ def install(app, data, csrf, version, import_image, prune=None, client_factory=I
                 wake.set()
         else:
             wake.set()
+        if action != 'add' and form.get('return_to') == 'sources':
+            raise web.HTTPSeeOther(location='../../sources#immich')
         raise web.HTTPSeeOther(location='../immich' if action == 'add' else '../../immich')
 
     app.add_routes([web.get('/immich', page), web.post('/immich/add', edit),
