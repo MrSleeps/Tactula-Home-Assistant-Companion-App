@@ -211,7 +211,7 @@ def install(app,data,csrf,version,import_image,smithsonian_key='',github_token='
     async def page(request):
         if 'view' in request.query: return await preview(request)
         esc=lambda x:html.escape(str(x),quote=True)
-        cards=[]
+        cards=['<section class="source-card" id="immich"><h3>Immich</h3><p>Use photos from albums, people, tags and favourites through your Home Assistant Immich integration.</p><div class="actions"><a class="source-preview-link" href="./immich">Manage Immich subscriptions</a></div></section>']
         for s,label in LABELS.items():
             c=cfg(s); status=c['status']; last=dt.datetime.fromtimestamp(c['last_success'],dt.timezone.utc).strftime('%d %b %Y, %H:%M UTC') if c['last_success'] else 'Never'
             blocked=busy(s) or not allowed(s)
@@ -222,7 +222,7 @@ def install(app,data,csrf,version,import_image,smithsonian_key='',github_token='
         if notice_source in LABELS:
             message='Refresh already in progress' if busy(notice_source) else ('Next manual refresh in '+retry_label(notice_source) if not allowed(notice_source) else 'Ready to refresh again')
             notice=f'<section role="status"><strong>{esc(LABELS[notice_source])}</strong><p>{esc(message)}. Your cached pictures are unchanged.</p></section>'
-        return web.Response(content_type='text/html',text=f'<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css?v={version}"><title>Sources · Tactula Companion</title><body><main>{chrome(version, "sources")}<article><h2>Remote wallpaper sources</h2><p>Imports appear in the wallpaper library. Subscribe to sources in Galleries or select individual images. Refresh status updates automatically. API keys are configured in Home Assistant.</p>{notice}{"".join(cards)}</article></div></main><script src="./sources.js?v={version}" defer></script></body></html>')
+        return web.Response(content_type='text/html',text=f'<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./style.css?v={version}"><title>Sources · Tactula Companion</title><body><main>{chrome(version, "sources")}<article><h2>Wallpaper sources</h2><p>Imports appear in the wallpaper library. Subscribe to sources in Galleries or select individual images. Refresh status updates automatically. API keys are configured in Home Assistant.</p>{notice}{"".join(cards)}</article></div></main><script src="./sources.js?v={version}" defer></script></body></html>')
     async def status(request):
         return web.json_response({s:dict(count=len(available(s)), status=cfg(s)['status'], last=dt.datetime.fromtimestamp(cfg(s)['last_success'],dt.timezone.utc).strftime('%d %b %Y, %H:%M UTC') if cfg(s)['last_success'] else 'Never', blocked=busy(s) or not allowed(s), wait='Refresh in progress' if busy(s) else ('Next manual refresh in '+retry_label(s) if not allowed(s) else 'Ready to refresh')) for s in LABELS})
     async def script(request):
