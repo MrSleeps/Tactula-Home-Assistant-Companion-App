@@ -343,7 +343,7 @@ def install(app, data, csrf, version, devices=lambda: [], storage_mib=0, remote_
         def read_state(filename):
             p=data/filename
             return json.loads(p.read_text()) if p.exists() else {}
-        media=read_state('media-folders.json')
+        media={**read_state('media-folders.json'), **read_state('immich-subscriptions.json')}
         linked={f['id'] for folder in media.values() for f in folder.get('files',{}).values()}
         galleries=read_state('galleries.json').get('galleries',{})
         selected={i for g in galleries.values() for i in g.get('images',[])}

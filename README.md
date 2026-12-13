@@ -478,6 +478,14 @@ You can also request a manual scan using the **Scan now** control.
 
 If a file changes its contents, it receives a new image identity. Previous custom crop settings are not automatically transferred to the modified photograph.
 
+## Using Immich photos
+
+If the official Immich integration is configured in Home Assistant, open **Immich** in Companion and browse to an album, person, tag or favourites collection. Choose a photo limit (100 by default, up to 250) and subscribe. Companion uses the existing Home Assistant integration; there is no separate Immich API key to enter.
+
+Open **Galleries**, select the subscription under **Home Assistant media sources**, choose wallpaper, photo frame or both and assign the gallery to your devices. The usual Companion wallpaper synchronisation downloads device-sized JPEGs to the screens. Photos remain available offline after synchronisation. Companion checks subscriptions hourly; use **Sync now** for an immediate scan.
+
+Only photos are imported, and Immich originals are never changed. Imported images count towards the wallpaper storage allowance. The current implementation keeps existing photos when an upstream collection returns empty or fails, and does not refresh already cached asset IDs in place. A working Immich Media browser in Home Assistant is required. Image downloads currently require the standard internal Home Assistant HTTP endpoint (homeassistant:8123); nonstandard HTTPS/port configurations need further testing.
+
 ## Photo Frame Mode
 
 Tactula Companion can supply a dedicated collection of photographs for Tactula's photo frame mode.
