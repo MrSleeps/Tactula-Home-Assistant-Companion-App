@@ -1,3 +1,26 @@
+## 0.8.16
+
+### Immich support
+
+- Browse albums, people, tags and favourites through the existing Home Assistant Immich integration, without a separate API key.
+- Subscribe to collections and assign them to wallpaper and photo frame galleries.
+- Automatically check for new photographs on startup and approximately every hour, with manual synchronisation available.
+- Manage subscriptions, view cached photographs, check image counts and last scan status, and remove subscriptions from Sources.
+- Set a photo limit when subscribing, skip videos and reuse duplicate images.
+- Retain cached photographs when Immich is unavailable.
+- Resize and crop photographs for each device using the existing local wallpaper download system.
+
+### Fixes
+
+- Mark already subscribed collections in the Immich browser.
+- Include the Immich module in the Companion Docker image.
+
+### Upgrade instructions
+
+Update Companion through Home Assistant. Existing pairings, galleries and settings are retained. No firmware update is required for devices already supporting Companion wallpaper delivery.
+
+Open **Sources → Manage Immich subscriptions** to subscribe to a collection, then assign it under **Galleries → Home Assistant media sources**. Photographs are downloaded to the device and remain available offline after synchronisation. Changes to already cached Immich asset IDs are not currently detected.
+
 ## 0.8.15
 
 ### Device-to-device layout copying
