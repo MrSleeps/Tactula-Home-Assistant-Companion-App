@@ -18,6 +18,7 @@ from aiohttp import web
 from ha_discovery import discover, default_display_size
 from sources import install as install_sources
 from media_folders import install as install_media
+from immich import install as install_immich
 from sounds import install as install_sounds
 from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
@@ -451,8 +452,13 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
     import_image = install_wallpapers(app, data, csrf, VERSION, rows, storage_mib=wallpaper_storage_mib, remote_cache_mib=remote_cache_mib)
     available_sources = install_sources(app,data,csrf,VERSION,import_image,smithsonian_api_key,github_token)
     media_folders, media_images = install_media(app, data, csrf, VERSION, import_image, root=media_root or Path("/media"), prune=import_image.prune_media)
+    immich_folders, immich_images = install_immich(app, data, csrf, VERSION, import_image, prune=import_image.prune_media)
+    def media_sources():
+        return {**media_folders(), **immich_folders()}
+    def media_source_images(key):
+        return immich_images(key) if key in immich_folders() else media_images(key)
     install_sounds(app, csrf, VERSION, media_root or Path('/media'))
-    assigned = install_galleries(app, data, csrf, VERSION, rows, available_sources, media_folders, media_images)
+    assigned = install_galleries(app, data, csrf, VERSION, rows, available_sources, media_sources, media_source_images)
     install_delivery(app, data, db, assigned, media_root)
     app.on_cleanup.append(cleanup)
     return app
