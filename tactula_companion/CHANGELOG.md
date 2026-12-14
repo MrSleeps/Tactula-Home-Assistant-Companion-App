@@ -1,3 +1,9 @@
+## 0.8.17
+
+- Automatically recover existing Companion pairings after the V3 MQTT identity rename, using the original pairing key and a verified heartbeat on the new MQTT topic.
+- Preserve device names, display geometry, gallery assignments and existing per-device wallpaper crops without re-pairing or copying images.
+- Leave conflicting records and older firmware untouched. Home Assistant entity/device registry migration is separate.
+
 ## 0.8.16
 
 ### Immich support

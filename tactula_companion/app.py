@@ -23,8 +23,9 @@ from sounds import install as install_sounds
 from wallpapers import install as install_wallpapers
 from ha_pairing import publish_request, request_message, confirm_request
 from secure_pairing import secure_request, check_devices, revoke_device, advertise_gallery, mqtt_ready
+from identity_migration import migration_candidates, migrate_verified, legacy_identity
 
-VERSION = '0.8.16'
+VERSION = '0.8.17'
 ROOT = Path(__file__).resolve().parent
 INGRESS_IP = '172.30.32.2'
 ONLINE_SECONDS = 90
@@ -48,6 +49,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         CREATE TABLE IF NOT EXISTS pairing (hash TEXT PRIMARY KEY, expires REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS secure_keys (id TEXT PRIMARY KEY, key BLOB NOT NULL, state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS display_geometry (id TEXT PRIMARY KEY, rotation INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS device_identity_aliases (id TEXT PRIMARY KEY, legacy_id TEXT UNIQUE NOT NULL);
         CREATE TRIGGER IF NOT EXISTS clear_display_geometry AFTER DELETE ON devices BEGIN DELETE FROM display_geometry WHERE id=OLD.id; END;''')
     with db:
         db.execute("UPDATE devices SET last_seen=0 WHERE id IN (SELECT id FROM secure_keys)")
@@ -76,6 +78,9 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
             'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'self'"})
         return response
+
+    def asset_alias(device_id):
+        return legacy_identity(db, device_id)
 
     def rows():
         return [dict(row, online=time.time()-row['last_seen'] < ONLINE_SECONDS) for row in db.execute('SELECT devices.id,name,model,firmware,width,height,ip,last_seen,rotation FROM devices LEFT JOIN display_geometry ON devices.id=display_geometry.id ORDER BY name')]
@@ -159,6 +164,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
         with db:
             db.execute('DELETE FROM devices WHERE id=?',(device_id,))
             db.execute('DELETE FROM secure_keys WHERE id=?',(device_id,))
+            db.execute('DELETE FROM device_identity_aliases WHERE id=?',(device_id,))
         # Revoke locally before best-effort device notification. An offline
         # device cannot be trusted by Companion again with its old key.
         if row:
@@ -381,7 +387,11 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
                 keys = {r['id']:r['key'] for r in db.execute('SELECT id,key FROM secure_keys') if r['id'] not in active}
                 if keys:
                     geometry, runtime = {}, {}
-                    alive = await check_devices(keys, geometry, runtime)
+                    candidates = migration_candidates(db, keys, active)
+                    # A suffix match alone is not authorization. Probe the new
+                    # transport with the stored key; require a fresh HMAC reply.
+                    probes = dict(keys, **{new: keys[old] for new, old in candidates.items()})
+                    alive = await check_devices(probes, geometry, runtime)
                     pending = {r['id'] for r in db.execute("SELECT id FROM secure_keys WHERE state='pending'")}
                     # Refresh model metadata for existing authenticated devices too.
                     # Pending pairing recovery still queries the registry immediately.
@@ -392,6 +402,13 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
                         if records['status'] == 'ok':
                             registry = {d['id']:d for d in records['devices']}
                     with db:
+                        active = {v['device_id'] for v in confirmations.values() if v['status'] in ('pending','compare','saving')}
+                        for new, old in candidates.items():
+                            if migrate_verified(db, old, new, keys[old], alive, active):
+                                keys[new] = keys.pop(old)
+                                logging.info('Migrated authenticated Tactula identity %s to %s', old, new)
+                        # Ignore unsuccessful alias probes; they have no local authority.
+                        alive = alive & keys.keys()
                         for device_id in alive:
                             # Do not resurrect a revoked or replaced key after an await.
                             row = db.execute('SELECT key,state FROM secure_keys WHERE id=?',(device_id,)).fetchone()
@@ -412,7 +429,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
                                 db.execute('UPDATE devices SET width=?,height=? WHERE id=?',(g['width'],g['height'],device_id))
                                 db.execute('INSERT OR REPLACE INTO display_geometry VALUES (?,?)',(device_id,g['rotation']))
                     if wallpaper_delivery:
-                        paired = {d: keys[d] for d in alive if db.execute("SELECT 1 FROM secure_keys WHERE id=? AND state='paired'",(d,)).fetchone()}
+                        paired = {d: keys[d] for d in alive if (row := db.execute("SELECT key FROM secure_keys WHERE id=? AND state='paired'",(d,)).fetchone()) and secrets.compare_digest(row['key'], keys[d])}
                         generations = {}
                         for d in paired:
                             row = db.execute('SELECT width,height FROM devices WHERE id=?',(d,)).fetchone()
@@ -449,7 +466,7 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
     app.router.add_get('/layout_copy.js', layout_javascript)
     install_layout_copy(app, authorize_form, rows, db)
     app.on_startup.append(startup)
-    import_image = install_wallpapers(app, data, csrf, VERSION, rows, storage_mib=wallpaper_storage_mib, remote_cache_mib=remote_cache_mib)
+    import_image = install_wallpapers(app, data, csrf, VERSION, rows, storage_mib=wallpaper_storage_mib, remote_cache_mib=remote_cache_mib, asset_alias=asset_alias)
     available_sources = install_sources(app,data,csrf,VERSION,import_image,smithsonian_api_key,github_token)
     media_folders, media_images = install_media(app, data, csrf, VERSION, import_image, root=media_root or Path("/media"), prune=import_image.prune_media)
     immich_folders, immich_images = install_immich(app, data, csrf, VERSION, import_image, prune=import_image.prune_media)
@@ -458,8 +475,8 @@ def create_app(local_test=False, data_dir=None, device_tls=False, wallpaper_deli
     def media_source_images(key):
         return immich_images(key) if key in immich_folders() else media_images(key)
     install_sounds(app, csrf, VERSION, media_root or Path('/media'))
-    assigned = install_galleries(app, data, csrf, VERSION, rows, available_sources, media_sources, media_source_images)
-    install_delivery(app, data, db, assigned, media_root)
+    assigned = install_galleries(app, data, csrf, VERSION, rows, available_sources, media_sources, media_source_images, asset_alias=asset_alias)
+    install_delivery(app, data, db, assigned, media_root, asset_alias=asset_alias)
     app.on_cleanup.append(cleanup)
     return app
 

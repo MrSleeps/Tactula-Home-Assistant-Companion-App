@@ -81,7 +81,7 @@ def format_storage_bytes(size):
     return f'{size} B'
 
 
-def install(app, data, csrf, version, devices=lambda: [], storage_mib=0, remote_cache_mib=1024):
+def install(app, data, csrf, version, devices=lambda: [], storage_mib=0, remote_cache_mib=1024, asset_alias=lambda d: d):
     root = data / 'wallpapers'
     root.mkdir(mode=0o700, exist_ok=True)
     lock = asyncio.Lock()
@@ -282,7 +282,16 @@ def install(app, data, csrf, version, devices=lambda: [], storage_mib=0, remote_
 
     async def crop_state(request):
         p = directory(request)
-        return web.json_response(json.loads((p/'meta.json').read_text()).get('crops', {}))
+        crops = json.loads((p/'meta.json').read_text()).get('crops', {})
+        # Show a migrated legacy crop as the current device's override until
+        # the owner saves a new crop. Do not copy or rewrite image files.
+        for device in devices():
+            current = device['id']; legacy = asset_alias(current)
+            if legacy == current: continue
+            for fmt in FORMATS:
+                old = f'device-{legacy}--{fmt}'; new = f'device-{current}--{fmt}'
+                if old in crops: crops.setdefault(new, crops[old])
+        return web.json_response(crops)
 
     async def save_crop(request):
         if not secrets.compare_digest(request.headers.get('X-CSRF-Token',''), csrf):

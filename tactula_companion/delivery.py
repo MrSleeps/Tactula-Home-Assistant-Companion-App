@@ -20,7 +20,7 @@ def gallery_snapshot(root, ids, size):
     return generation, revisions
 
 
-def install(app, data, db, assigned, media_root=None):
+def install(app, data, db, assigned, media_root=None, asset_alias=lambda d: d):
     root = data / 'wallpapers'
     seen = {}
     slots = asyncio.Semaphore(2)
@@ -79,6 +79,7 @@ def install(app, data, db, assigned, media_root=None):
         ident = request.match_info['id']
         if ident not in assigned(device): raise web.HTTPNotFound()
         p = root / ident
+        legacy = asset_alias(device)  # resolve on the event loop, not the image thread
         def encode(im):
             for quality in range(88, 4, -4):
                 out = io.BytesIO(); im.save(out, format='JPEG', quality=quality, optimize=True, progressive=False)
@@ -90,9 +91,10 @@ def install(app, data, db, assigned, media_root=None):
             orientation = 'landscape' if size[0] > size[1] else 'portrait'
             crops = meta.get('crops', {})
             # Saved device override first; shared variant next; legacy format next.
-            for target in (override, fmt):
+            legacy_override = f'device-{legacy}--{fmt}'
+            for target in dict.fromkeys((override, legacy_override, fmt)):
                 candidate = p/(target+'.jpg')
-                if candidate.is_file() and (target == override or orientation in crops or fmt in crops or fmt == 'p4'):
+                if candidate.is_file() and (target in (override, legacy_override) or orientation in crops or fmt in crops or fmt == 'p4'):
                     raw = candidate.read_bytes()
                     if len(raw) <= 200 * 1024: return raw
                     with Image.open(io.BytesIO(raw)) as existing:
