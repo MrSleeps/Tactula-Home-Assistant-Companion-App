@@ -12,7 +12,7 @@ from sources import LABELS
 USAGES = {1: "Dashboard wallpaper only", 2: "Photo frame only", 3: "Both (shared gallery)"}
 
 
-def install(app, data, csrf, version, devices, available_sources=lambda s: [], media_folders=lambda: {}, media_images=lambda s: []):
+def install(app, data, csrf, version, devices, available_sources=lambda s: [], media_folders=lambda: {}, media_images=lambda s: [], asset_alias=lambda d: d):
     path = data / 'galleries.json'
     state = json.loads(path.read_text()) if path.exists() else {'galleries': {}}
     root = data / 'wallpapers'
@@ -44,13 +44,16 @@ def install(app, data, csrf, version, devices, available_sources=lambda s: [], m
                     if i in lib: remote.setdefault(i, []).append(label)
         return manual, remote
 
+    def has_device(gallery, device_id):
+        return device_id in gallery['devices'] or asset_alias(device_id) in gallery['devices']
+
     def assigned(device_id):
         if not any(d['id'] == device_id for d in devices()):
             return {}
         lib = library()
         result = {}
         for g in state['galleries'].values():
-            if g['all_devices'] or device_id in g['devices']:
+            if g['all_devices'] or has_device(g, device_id):
                 manual, remote = membership(g, lib)
                 usage = g.get("usage", 3)
                 for ident in manual + list(remote):
@@ -70,14 +73,14 @@ def install(app, data, csrf, version, devices, available_sources=lambda s: [], m
             remote_ids.update(i for i in manual if lib[i].get('source') and lib[i].get('source') != 'media')
             remote_count = len(remote_ids)
             count = len(set(manual) | set(remote))
-            devices_count = sum(v['all_devices'] or d['id'] in v['devices'] for d in devs)
+            devices_count = sum(v['all_devices'] or has_device(v, d['id']) for d in devs)
             sources_count = len(set(v.get('sources', [])))
             media_count = len(set(v.get("media_folders", [])) & media_folders().keys())
             summaries.append(f'<a class="gallery-summary" href="./galleries?gallery={key}"><strong>{esc(v["name"])} · {esc(USAGES.get(v.get("usage", 3), USAGES[3]))}</strong><span>{count} unique images · {uploaded} uploaded · {remote_count} remote · {sources_count} sources · {len(media_ids)} media images · {media_count} media subscriptions · {devices_count} assigned {"device" if devices_count == 1 else "devices"}{" (all)" if v["all_devices"] else ""}</span></a>')
         links = ''.join(summaries)
         editor = ''
         if g is not None:
-            checks = ''.join(f'<label class="gallery-device"><input type="checkbox" name="devices" value="{esc(d["id"])}" {"checked" if d["id"] in g["devices"] else ""}> {esc(d["name"])} · {esc(d["model"])} · {esc(d["id"])} · {d["width"]} × {d["height"]}</label>' for d in devs)
+            checks = ''.join(f'<label class="gallery-device"><input type="checkbox" name="devices" value="{esc(d["id"])}" {"checked" if has_device(g, d["id"]) else ""}> {esc(d["name"])} · {esc(d["model"])} · {esc(d["id"])} · {d["width"]} × {d["height"]}</label>' for d in devs)
             manual, remote = membership(g, lib)
             previews = ''.join(f'<div class="gallery-choice remote-preview"><a href="./wallpapers/{i}/p4.jpg"><img loading="lazy" src="./wallpapers/{i}/thumb.jpg" alt="{esc(lib[i]["name"])}"></a><strong>{esc(lib[i]["name"])}</strong><small>{esc(" · ".join(dict.fromkeys(labels)))}</small></div>' for i,labels in remote.items())
             images = ''.join(f'<label class="gallery-choice"><img loading="lazy" src="./wallpapers/{i}/thumb.jpg" alt=""><span><input type="checkbox" name="images" value="{i}" {"checked" if i in g["images"] else ""}><span class="gallery-filename" title="{esc(m["name"])}">{esc(m["name"])}</span></span></label>' for i,m in sorted(lib.items(), key=lambda pair:pair[1]['name'].casefold()))
@@ -111,7 +114,9 @@ def install(app, data, csrf, version, devices, available_sources=lambda s: [], m
             except ValueError: raise web.HTTPBadRequest(text='Invalid gallery usage')
             if usage not in USAGES: raise web.HTTPBadRequest(text='Invalid gallery usage')
             lib = library(); registered = {d['id'] for d in devices()}
-            state['galleries'][gid] = dict(name=name, usage=usage, images=list(dict.fromkeys(i for i in form.getall('images',[]) if i in lib)), devices=list(dict.fromkeys(i for i in form.getall('devices',[]) if i in registered)), all_devices='all_devices' in form, sources=[s for s in form.getall('sources',[]) if s in LABELS], media_folders=[s for s in form.getall("media_folders",[]) if s in media_folders()])
+            # Accept an already-open editor submitted during identity migration.
+            aliases = {asset_alias(d): d for d in registered}
+            state['galleries'][gid] = dict(name=name, usage=usage, images=list(dict.fromkeys(i for i in form.getall('images',[]) if i in lib)), devices=list(dict.fromkeys(aliases.get(i, i) for i in form.getall('devices',[]) if i in registered or i in aliases)), all_devices='all_devices' in form, sources=[s for s in form.getall('sources',[]) if s in LABELS], media_folders=[s for s in form.getall("media_folders",[]) if s in media_folders()])
         else: raise web.HTTPNotFound()
         save()
         raise web.HTTPSeeOther(location=('../galleries' if action=='create' else '../../galleries')+'?gallery='+gid)
